@@ -14,7 +14,9 @@ import {
   StockMovement,
   ServiceItem,
   Quotation,
-  MarketingCampaign
+  MarketingCampaign,
+  ReferralPartner,
+  ReferralRecord
 } from '@/types';
 
 export interface UseAppDataOptions {
@@ -53,6 +55,10 @@ export function useAppData(options: UseAppDataOptions = {}) {
     initialData?.services || initialServices || []
   );
   const [quotations, setQuotations] = useState<Quotation[]>(initialData?.quotations || []);
+  const [referralPartners, setReferralPartners] = useState<ReferralPartner[]>(
+    initialData?.referralPartners || []
+  );
+  const [referrals, setReferrals] = useState<ReferralRecord[]>(initialData?.referrals || []);
   const [campaigns, setCampaigns] = useState<MarketingCampaign[]>([]);
 
   const [previewReceipt, setPreviewReceipt] = useState<SaleReceipt | null>(null);
@@ -78,6 +84,8 @@ export function useAppData(options: UseAppDataOptions = {}) {
         if (dbState.stockMovements) setStockMovements(dbState.stockMovements);
         if (dbState.services) setServices(dbState.services);
         if (dbState.quotations) setQuotations(dbState.quotations);
+        if (dbState.referralPartners) setReferralPartners(dbState.referralPartners);
+        if (dbState.referrals) setReferrals(dbState.referrals);
         setLastSyncedAt(new Date());
       }
     } catch (err) {
@@ -147,6 +155,8 @@ export function useAppData(options: UseAppDataOptions = {}) {
     stockMovements,
     services,
     quotations,
+    referralPartners,
+    referrals,
     campaigns,
 
     previewReceipt,

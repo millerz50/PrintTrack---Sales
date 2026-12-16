@@ -9,7 +9,9 @@ import {
   StockMovement,
   ServiceItem,
   Quotation,
-  PaymentMethod
+  PaymentMethod,
+  ReferralPartner,
+  ReferralRecord
 } from '@/types';
 import { CompanyInfo, storage } from '@/services/storage';
 import { AppTab } from '@/hooks/useAppNavigation';
@@ -27,6 +29,7 @@ import { ClientLeadsCRM } from '@/components/marketing/ClientLeadsCRM';
 import { AiMarketingHub } from '@/components/marketing/AiMarketingHub';
 import { ActorsManager } from '@/components/ActorsManager';
 import { AuditLogView } from '@/components/AuditLogView';
+import { ReferralManager } from '@/components/ReferralManager';
 
 export interface AppWorkspaceProps {
   activeTab: AppTab;
@@ -40,10 +43,13 @@ export interface AppWorkspaceProps {
   stockMovements: StockMovement[];
   services: ServiceItem[];
   quotations: Quotation[];
+  referralPartners?: ReferralPartner[];
+  referrals?: ReferralRecord[];
   onReceiptCreated: (receipt: SaleReceipt) => void;
   onSelectQuotation: (quotation: Quotation) => void;
   onConvertToReceipt: (quotation: Quotation, paymentMethod: PaymentMethod) => void;
   onNavigateToTab?: (tab: AppTab) => void;
+  onRefresh?: () => void;
 }
 
 export function AppWorkspace({
@@ -58,10 +64,13 @@ export function AppWorkspace({
   stockMovements,
   services,
   quotations,
+  referralPartners = [],
+  referrals = [],
   onReceiptCreated,
   onSelectQuotation,
   onConvertToReceipt,
-  onNavigateToTab = () => {}
+  onNavigateToTab = () => {},
+  onRefresh = () => {}
 }: AppWorkspaceProps) {
   const summary = storage.getDailySummary(selectedDate);
 
@@ -71,10 +80,12 @@ export function AppWorkspace({
         <POSReceiptEntry
           inventory={inventory}
           services={services}
+          referralPartners={referralPartners}
           activeUser={activeUser}
           company={company}
           onReceiptCreated={onReceiptCreated}
           onQuotationCreated={onSelectQuotation}
+          onDataChanged={onRefresh}
         />
       )}
 
@@ -175,6 +186,16 @@ export function AppWorkspace({
         <AiMarketingHub
           company={company}
           activeUser={activeUser}
+        />
+      )}
+
+      {activeTab === 'referrals' && (
+        <ReferralManager
+          partners={referralPartners}
+          referrals={referrals}
+          activeUser={activeUser}
+          company={company}
+          onRefresh={onRefresh}
         />
       )}
 

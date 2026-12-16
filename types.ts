@@ -75,6 +75,7 @@ export interface SaleReceipt {
   paymentMethod: PaymentMethod;
   tellerId: string;
   tellerName: string;
+  referredBy?: string;
   notes?: string;
   synced: boolean;
   createdAt: string;
@@ -116,6 +117,7 @@ export interface Quotation {
   clientNotes?: string;
   terms?: string;
   preparedBy: string;
+  referredBy?: string;
   createdAt: string;
   convertedReceiptId?: string;
   source?: 'web' | 'pos';
@@ -231,4 +233,35 @@ export interface ChatMessage {
     currentStock: number;
     unit: string;
   };
+}
+
+export type ReferralStatus = 'Pending' | 'Converted' | 'Rewarded';
+
+export interface ReferralPartner {
+  id: string;
+  name: string;
+  phone?: string;
+  slug: string;
+  commissionRate: number;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface ReferralRecord {
+  id: string;
+  partnerId?: string;
+  referrerName: string;
+  referrerPhone?: string;
+  referredName: string;
+  referredPhone?: string;
+  source: 'web' | 'pos' | 'manual';
+  quotationId?: string;
+  receiptId?: string;
+  orderAmount: number;
+  commissionAmount: number;
+  status: ReferralStatus;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
 }

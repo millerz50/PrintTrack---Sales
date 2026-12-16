@@ -83,6 +83,17 @@ export function useRealtimeSync(options: UseRealtimeSyncOptions = {}) {
                 type: 'info'
               });
               if (onRefreshRef.current) onRefreshRef.current();
+            } else if (data.type === 'referral:created') {
+              const referrer = data.payload?.referrerName || 'A referrer';
+              const referred = data.payload?.referredName || 'a new client';
+              const alertMsg = `New Referral: ${referrer} referred ${referred}`;
+              setLiveAlert(alertMsg);
+              playChime();
+              sendBrowserNotification(alertMsg, {
+                body: `Check the Referrals tab in POS`,
+                type: 'info'
+              });
+              if (onRefreshRef.current) onRefreshRef.current();
             } else if (data.type === 'sale:created') {
               const alertMsg = `New Sale: Receipt #${data.payload?.receiptNumber || 'POS'}`;
               setLiveAlert(alertMsg);

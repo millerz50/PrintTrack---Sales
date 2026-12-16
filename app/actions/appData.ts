@@ -13,7 +13,10 @@ import {
   Quotation,
   User,
   UserRole,
-  PaymentMethod
+  PaymentMethod,
+  ReferralPartner,
+  ReferralRecord,
+  ReferralStatus
 } from '@/types';
 import { CompanyInfo, DEFAULT_COMPANY } from '@/services/storage';
 
@@ -26,6 +29,8 @@ export interface DatabaseState {
   stockMovements: StockMovement[];
   services: ServiceItem[];
   quotations: Quotation[];
+  referralPartners: ReferralPartner[];
+  referrals: ReferralRecord[];
 }
 
 export interface PublicShowcaseState {
@@ -169,7 +174,9 @@ export async function getDatabaseStateAction(): Promise<DatabaseState | null> {
       dbInventory,
       dbMovements,
       dbServices,
-      dbQuotations
+      dbQuotations,
+      dbReferralPartners,
+      dbReferrals
     ] = await Promise.all([
       prisma.user.findMany({
         select: {
@@ -203,6 +210,12 @@ export async function getDatabaseStateAction(): Promise<DatabaseState | null> {
       prisma.quotation.findMany({
         include: { items: true },
         orderBy: { date: 'desc' }
+      }),
+      prisma.referralPartner.findMany({
+        orderBy: { createdAt: 'desc' }
+      }),
+      prisma.referral.findMany({
+        orderBy: { createdAt: 'desc' }
       })
     ]);
 
@@ -251,6 +264,7 @@ export async function getDatabaseStateAction(): Promise<DatabaseState | null> {
       paymentMethod: s.paymentMethod as PaymentMethod,
       tellerId: s.tellerId,
       tellerName: s.tellerName,
+      referredBy: s.referredBy || undefined,
       notes: s.notes || undefined,
       synced: s.synced,
       createdAt: s.createdAt.toISOString()
@@ -337,8 +351,38 @@ export async function getDatabaseStateAction(): Promise<DatabaseState | null> {
       notes: q.notes || undefined,
       terms: q.terms || undefined,
       preparedBy: q.preparedBy,
+      referredBy: q.referredBy || undefined,
       convertedReceiptId: q.convertedReceiptId || undefined,
       createdAt: q.createdAt.toISOString()
+    }));
+
+    const referralPartners: ReferralPartner[] = dbReferralPartners.map(p => ({
+      id: p.id,
+      name: p.name,
+      phone: p.phone || undefined,
+      slug: p.slug,
+      commissionRate: p.commissionRate,
+      notes: p.notes || undefined,
+      active: p.active,
+      createdAt: p.createdAt.toISOString()
+    }));
+
+    const referrals: ReferralRecord[] = dbReferrals.map(r => ({
+      id: r.id,
+      partnerId: r.partnerId || undefined,
+      referrerName: r.referrerName,
+      referrerPhone: r.referrerPhone || undefined,
+      referredName: r.referredName,
+      referredPhone: r.referredPhone || undefined,
+      source: (r.source as 'web' | 'pos' | 'manual') || 'pos',
+      quotationId: r.quotationId || undefined,
+      receiptId: r.receiptId || undefined,
+      orderAmount: r.orderAmount,
+      commissionAmount: r.commissionAmount,
+      status: r.status as ReferralStatus,
+      notes: r.notes || undefined,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString()
     }));
 
     return {
@@ -349,7 +393,9 @@ export async function getDatabaseStateAction(): Promise<DatabaseState | null> {
       inventory,
       stockMovements,
       services,
-      quotations
+      quotations,
+      referralPartners,
+      referrals
     };
   } catch (err) {
     console.warn('[DatabaseStateAction] Access denied or DB error:', err);

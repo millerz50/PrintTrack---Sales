@@ -2,7 +2,7 @@
 // In-memory real-time event bus for Server-Sent Events / Live sync
 
 export interface RealtimeEvent {
-  type: 'inquiry:created' | 'sale:created' | 'quotation:created' | 'user:updated' | 'user:created' | 'user:deleted' | 'inventory:low';
+  type: 'inquiry:created' | 'sale:created' | 'quotation:created' | 'referral:created' | 'user:updated' | 'user:created' | 'user:deleted' | 'inventory:low';
   payload: any;
   timestamp: string;
 }

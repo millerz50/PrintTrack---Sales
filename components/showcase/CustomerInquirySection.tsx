@@ -28,6 +28,7 @@ import { exportQuotationPDF } from '@/services/pdfGenerator';
 interface CustomerInquirySectionProps {
   company: CompanyInfo;
   services: ServiceItem[];
+  initialReferrer?: string;
   onQuoteRequested?: (quotation: Quotation) => void;
 }
 
@@ -44,12 +45,14 @@ const CATEGORIES: PrintingCategory[] = [
 export function CustomerInquirySection({
   company,
   services,
+  initialReferrer = '',
   onQuoteRequested
 }: CustomerInquirySectionProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [organization, setOrganization] = useState('');
+  const [referredBy, setReferredBy] = useState(initialReferrer);
   const [category, setCategory] = useState<PrintingCategory>('T-Shirt Printing');
   const [quantity, setQuantity] = useState<number>(50);
   const [timeline, setTimeline] = useState('Standard (2-3 Days)');
@@ -106,6 +109,7 @@ export function CustomerInquirySection({
         subtotal,
         totalAmount: subtotal,
         status: 'Sent',
+        referredBy: referredBy.trim() || undefined,
         notes: `Customer Web Inquiry via MIBS Marketing Portal. Timeline: ${timeline}. Notes: ${projectNotes}`,
         terms: 'Official Mount Darwin commercial quotation. Valid for 14 days.',
         preparedBy: 'MIBS Online Desk',
@@ -421,6 +425,19 @@ export function CustomerInquirySection({
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Referred By (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={referredBy}
+                      onChange={e => setReferredBy(e.target.value)}
+                      placeholder="Name of person who referred you"
+                      className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900"
+                    />
                   </div>
 
                   {/* Project Specs & Notes */}

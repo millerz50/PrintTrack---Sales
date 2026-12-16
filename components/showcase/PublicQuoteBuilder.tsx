@@ -20,6 +20,7 @@ interface PublicQuoteBuilderProps {
   services: ServiceItem[];
   initialServiceCode?: string;
   initialQty?: number;
+  initialReferrer?: string;
 }
 
 export function PublicQuoteBuilder({
@@ -27,6 +28,7 @@ export function PublicQuoteBuilder({
   services,
   initialServiceCode = '',
   initialQty = 10,
+  initialReferrer = '',
 }: PublicQuoteBuilderProps) {
   const currency = company.currency || '$';
   const activeServices = useMemo(() => services.filter((s) => s.active !== false), [services]);
@@ -67,6 +69,7 @@ export function PublicQuoteBuilder({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [referredBy, setReferredBy] = useState(initialReferrer);
   const [clientNotes, setClientNotes] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -165,6 +168,7 @@ export function PublicQuoteBuilder({
         taxAmount: 0,
         totalAmount,
         status: 'Sent',
+        referredBy: referredBy.trim() || undefined,
         notes: clientNotes.trim() || undefined,
         terms: '50% deposit upon order confirmation. Quotation valid for 14 calendar days.',
         preparedBy: 'Online Web Request',
@@ -441,6 +445,19 @@ export function PublicQuoteBuilder({
             value={customerAddress}
             onChange={(e) => setCustomerAddress(e.target.value)}
             placeholder="Mount Darwin / Mashonaland Central"
+            className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            Referred By (Optional — Friend or Contact Name)
+          </label>
+          <input
+            type="text"
+            value={referredBy}
+            onChange={(e) => setReferredBy(e.target.value)}
+            placeholder="Name of person who referred you"
             className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
           />
         </div>

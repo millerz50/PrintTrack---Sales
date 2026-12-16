@@ -1,14 +1,21 @@
 import { getPublicShowcaseStateAction } from '@/app/actions/appData';
+import { resolveReferralSlugAction } from '@/app/actions/referrals';
 import { getSession } from '@/lib/auth';
 import { getSiteUrl } from '@/lib/siteUrl';
 import { AppShell } from '@/app/AppShell';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
-  const [showcaseState, session] = await Promise.all([
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ ref?: string }>;
+}) {
+  const resolvedParams = searchParams ? await searchParams : {};
+  const [showcaseState, session, resolvedRef] = await Promise.all([
     getPublicShowcaseStateAction(),
-    getSession()
+    getSession(),
+    resolvedParams?.ref ? resolveReferralSlugAction(resolvedParams.ref) : Promise.resolve(null),
   ]);
 
   const siteUrl = getSiteUrl();
@@ -68,6 +75,7 @@ export default async function HomePage() {
         company={showcaseState.company}
         services={showcaseState.services}
         currentStaffUser={session?.user ?? null}
+        initialReferrer={resolvedRef?.displayName || ''}
       />
     </>
   );

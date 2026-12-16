@@ -10,12 +10,14 @@ interface AppShellProps {
   company: CompanyInfo;
   services: ServiceItem[];
   currentStaffUser?: User | null;
+  initialReferrer?: string;
 }
 
 export function AppShell({
   company,
   services,
-  currentStaffUser = null
+  currentStaffUser = null,
+  initialReferrer = ''
 }: AppShellProps) {
   const router = useRouter();
 
@@ -36,6 +38,7 @@ export function AppShell({
     <PublicShowcaseWebsite
       company={company}
       services={services}
+      initialReferrer={initialReferrer}
       activeStaffUser={currentStaffUser}
       onStaffLoginSuccess={handleStaffLoginSuccess}
       onEnterPosDirectly={currentStaffUser ? handleEnterPosDirectly : undefined}

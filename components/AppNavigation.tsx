@@ -14,6 +14,7 @@ import {
   Sparkles,
   TrendingUp,
   ShieldAlert,
+  Share2,
 } from 'lucide-react';
 import { AppMode, UserRole } from '@/types';
 import { AppTab } from '@/hooks/useAppNavigation';
@@ -66,6 +67,7 @@ export function AppNavigation({
       badgeColor: 'bg-rose-500 text-white',
     },
     { id: 'services', label: 'Services', icon: Layers },
+    { id: 'referrals', label: 'Referrals', icon: Share2 },
     { id: 'actors', label: 'Staff & Roles', icon: Users },
     {
       id: 'chats',

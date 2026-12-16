@@ -19,9 +19,10 @@ export type AppTab =
   | 'clients'
   | 'ai_marketing'
   | 'actors'
+  | 'referrals'
   | 'audit';
 
-export const POS_TABS: AppTab[] = ['pos', 'reports', 'costs', 'inventory', 'services', 'actors', 'audit', 'chats'];
+export const POS_TABS: AppTab[] = ['pos', 'reports', 'costs', 'inventory', 'services', 'referrals', 'actors', 'audit', 'chats'];
 export const MARKETING_TABS: AppTab[] = ['quotations', 'campaigns', 'clients', 'ai_marketing', 'analytics'];
 
 export function useAppNavigation() {

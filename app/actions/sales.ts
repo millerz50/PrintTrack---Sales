@@ -40,6 +40,7 @@ export async function createSaleReceiptAction(
           paymentMethod: receipt.paymentMethod,
           tellerId: session.user.id,
           tellerName: session.user.name,
+          referredBy: receipt.referredBy?.trim().slice(0, 120) || null,
           notes: receipt.notes || null,
           synced: true,
           items: {
@@ -91,6 +92,35 @@ export async function createSaleReceiptAction(
             }
           }
         }
+      }
+
+      const refInput = receipt.referredBy?.trim();
+      if (refInput) {
+        const partners = await tx.referralPartner.findMany({ where: { active: true } });
+        const matchedPartner = partners.find(
+          p =>
+            p.slug.toLowerCase() === refInput.toLowerCase() ||
+            p.name.trim().toLowerCase() === refInput.toLowerCase()
+        );
+        const commissionAmount = matchedPartner
+          ? Math.round(totalAmount * (matchedPartner.commissionRate / 100) * 100) / 100
+          : 0;
+
+        await tx.referral.create({
+          data: {
+            partnerId: matchedPartner?.id || null,
+            referrerName: matchedPartner?.name || refInput.slice(0, 120),
+            referrerPhone: matchedPartner?.phone || null,
+            referredName: receipt.customerName?.trim() || `Walk-in (${receipt.receiptNumber})`,
+            referredPhone: receipt.customerPhone?.trim() || null,
+            source: 'pos',
+            receiptId: rec.id,
+            orderAmount: totalAmount,
+            commissionAmount,
+            status: 'Converted',
+            notes: `Auto-logged from Receipt #${receipt.receiptNumber}`
+          }
+        });
       }
 
       return rec;

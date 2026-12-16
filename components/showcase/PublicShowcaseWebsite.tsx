@@ -35,11 +35,13 @@ import { StaffLoginModal } from './StaffLoginModal';
 import { PWAInstallButton } from '@/components/pwa/PWAInstallButton';
 import { CustomerInquirySection } from './CustomerInquirySection';
 import { DesignStudioSection } from './DesignStudioSection';
+import { ReferralProgramSection } from './ReferralProgramSection';
 
 interface PublicShowcaseWebsiteProps {
   company: CompanyInfo;
   services: ServiceItem[];
   campaigns?: MarketingCampaign[];
+  initialReferrer?: string;
   onStaffLoginSuccess: (user: User) => void;
   activeStaffUser?: User | null;
   onEnterPosDirectly?: () => void;
@@ -62,6 +64,7 @@ const CATEGORY_MAP: Record<string, { label: string; icon: React.ReactNode }> = {
 export function PublicShowcaseWebsite({
   company,
   services,
+  initialReferrer = '',
   onStaffLoginSuccess,
   activeStaffUser,
   onEnterPosDirectly,
@@ -160,6 +163,9 @@ export function PublicShowcaseWebsite({
             </a>
             <a href="#packages" className="hover:text-slate-950 transition-colors whitespace-nowrap">
               Packages
+            </a>
+            <a href="#refer" className="hover:text-slate-950 transition-colors whitespace-nowrap">
+              Referrals
             </a>
             <a href="#location" className="hover:text-slate-950 transition-colors whitespace-nowrap">
               Contact
@@ -695,10 +701,14 @@ export function PublicShowcaseWebsite({
       <CustomerInquirySection
         company={company}
         services={activeServices}
+        initialReferrer={initialReferrer}
         onQuoteRequested={() => {
           if (onRefreshDb) onRefreshDb();
         }}
       />
+
+      {/* CLIENT REFERRALS */}
+      <ReferralProgramSection company={company} />
 
       {/* LOCATION & HOURS */}
       <section id="location" className="py-14 bg-[#0A2240] text-white">
@@ -887,6 +897,7 @@ export function PublicShowcaseWebsite({
         services={activeServices}
         company={company}
         initialItems={quoteBasket}
+        initialReferrer={initialReferrer}
       />
 
       <StaffLoginModal

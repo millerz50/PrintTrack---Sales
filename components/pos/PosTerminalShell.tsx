@@ -143,10 +143,12 @@ export function PosTerminalShell({
     if (!sessionUser) return;
     const receipt = storage.convertQuotationToReceipt(quotation.id, paymentMethod, sessionUser);
     if (receipt) {
-      createSaleReceiptAction(receipt).catch((err) =>
+      createSaleReceiptAction({ ...receipt, referredBy: quotation.referredBy }).catch((err) =>
         console.warn('[PosTerminal] Convert receipt DB error:', err)
       );
-      updateQuotationStatusAction(quotation.id, 'Converted', receipt.id).catch((err) =>
+      updateQuotationStatusAction(quotation.id, 'Converted', receipt.id).then(() => {
+        appData.refetchDb();
+      }).catch((err) =>
         console.warn('[PosTerminal] Quote status DB error:', err)
       );
       appData.setPreviewQuotation(null);
@@ -247,10 +249,13 @@ export function PosTerminalShell({
             stockMovements={appData.stockMovements}
             services={appData.services}
             quotations={appData.quotations}
+            referralPartners={appData.referralPartners}
+            referrals={appData.referrals}
             onReceiptCreated={appData.setPreviewReceipt}
             onSelectQuotation={appData.setPreviewQuotation}
             onConvertToReceipt={handleConvertToReceipt}
             onNavigateToTab={navigation.setActiveTab}
+            onRefresh={appData.refetchDb}
           />
         </main>
       </div>

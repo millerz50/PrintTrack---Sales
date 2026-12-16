@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getPublicShowcaseStateAction } from '@/app/actions/appData';
+import { resolveReferralSlugAction } from '@/app/actions/referrals';
 import { getSession } from '@/lib/auth';
 import { getSiteUrl } from '@/lib/siteUrl';
 import { PublicPageChrome } from '@/components/showcase/PublicPageChrome';
@@ -30,13 +31,15 @@ export const metadata: Metadata = {
 export default async function QuotePage({
   searchParams,
 }: {
-  searchParams: Promise<{ service?: string; qty?: string }>;
+  searchParams: Promise<{ service?: string; qty?: string; ref?: string }>;
 }) {
-  const [{ service, qty }, showcaseState, session] = await Promise.all([
+  const [{ service, qty, ref }, showcaseState, session] = await Promise.all([
     searchParams,
     getPublicShowcaseStateAction(),
     getSession(),
   ]);
+
+  const resolvedRef = ref ? await resolveReferralSlugAction(ref) : null;
 
   const parsedQty = qty ? Math.max(1, parseInt(qty, 10) || 10) : 10;
 
@@ -89,6 +92,7 @@ export default async function QuotePage({
             services={showcaseState.services}
             initialServiceCode={service}
             initialQty={parsedQty}
+            initialReferrer={resolvedRef?.displayName || ''}
           />
         </div>
       </section>

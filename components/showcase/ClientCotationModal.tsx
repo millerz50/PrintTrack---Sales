@@ -29,6 +29,7 @@ interface ClientCotationModalProps {
   services: ServiceItem[];
   company: CompanyInfo;
   initialItems?: QuotationItem[];
+  initialReferrer?: string;
 }
 
 export function ClientCotationModal({
@@ -36,7 +37,8 @@ export function ClientCotationModal({
   onClose,
   services,
   company,
-  initialItems = []
+  initialItems = [],
+  initialReferrer = ''
 }: ClientCotationModalProps) {
   if (!isOpen) return null;
 
@@ -48,6 +50,7 @@ export function ClientCotationModal({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [referredBy, setReferredBy] = useState(initialReferrer);
   const [clientNotes, setClientNotes] = useState('');
 
   // Quote Items
@@ -160,7 +163,10 @@ export function ClientCotationModal({
         clientNotes: clientNotes.trim() || undefined
       });
 
-      createQuotationAction(created).catch(err => {
+      createQuotationAction({
+        ...created,
+        referredBy: referredBy.trim() || undefined
+      }).catch(err => {
         console.warn('[CotationModal] Failed to persist quotation to DB:', err);
       });
 
@@ -390,6 +396,20 @@ export function ClientCotationModal({
                     />
                     <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   </div>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Referred By (Optional)
+                  </label>
+                  <input
+                    id="client-referred-by-input"
+                    type="text"
+                    placeholder="Name of person who referred you"
+                    value={referredBy}
+                    onChange={e => setReferredBy(e.target.value)}
+                    className="w-full text-xs py-2 px-3 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#0C2D64] focus:ring-1 focus:ring-[#0C2D64] outline-none"
+                  />
                 </div>
               </div>
             </div>

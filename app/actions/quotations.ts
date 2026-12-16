@@ -85,6 +85,7 @@ export async function createQuotationAction(
         notes: quotation.notes?.slice(0, 800) || null,
         terms: quotation.terms?.slice(0, 500) || null,
         preparedBy,
+        referredBy: quotation.referredBy?.trim().slice(0, 120) || null,
         convertedReceiptId: session ? quotation.convertedReceiptId || null : null,
         items: {
           create: normalizedItems
@@ -102,6 +103,35 @@ export async function createQuotationAction(
       status,
       preparedBy
     };
+
+    const refInput = quotation.referredBy?.trim();
+    if (refInput) {
+      const partners = await prisma.referralPartner.findMany({ where: { active: true } });
+      const matchedPartner = partners.find(
+        p =>
+          p.slug.toLowerCase() === refInput.toLowerCase() ||
+          p.name.trim().toLowerCase() === refInput.toLowerCase()
+      );
+      const commissionAmount = matchedPartner
+        ? Math.round(totalAmount * (matchedPartner.commissionRate / 100) * 100) / 100
+        : 0;
+
+      await prisma.referral.create({
+        data: {
+          partnerId: matchedPartner?.id || null,
+          referrerName: matchedPartner?.name || refInput.slice(0, 120),
+          referrerPhone: matchedPartner?.phone || null,
+          referredName: quotation.customerName.trim().slice(0, 120),
+          referredPhone: quotation.customerPhone?.trim().slice(0, 40) || null,
+          source: session ? 'pos' : 'web',
+          quotationId: quotation.id,
+          orderAmount: totalAmount,
+          commissionAmount,
+          status: 'Pending',
+          notes: `Linked to Quotation ${quotation.quoteNumber}`
+        }
+      });
+    }
 
     if (session) {
       await recordAuditLog({
@@ -151,6 +181,16 @@ export async function updateQuotationStatusAction(
         ...(convertedReceiptId ? { convertedReceiptId } : {})
       }
     });
+
+    if (status === 'Converted') {
+      await prisma.referral.updateMany({
+        where: { quotationId: id, status: 'Pending' },
+        data: {
+          status: 'Converted',
+          ...(convertedReceiptId ? { receiptId: convertedReceiptId } : {})
+        }
+      });
+    }
 
     await recordAuditLog({
       action: 'QUOTATION_STATUS_UPDATED',

@@ -71,6 +71,7 @@ model SaleReceipt {
   paymentMethod String
   tellerId      String
   tellerName    String
+  referredBy    String?
   notes         String?
   synced        Boolean    @default(true)
   createdAt     DateTime   @default(now())
@@ -108,6 +109,7 @@ model Quotation {
   notes              String?
   terms              String?
   preparedBy         String
+  referredBy         String?
   convertedReceiptId String?
   createdAt          DateTime        @default(now())
   items              QuotationItem[]
@@ -178,4 +180,35 @@ model DailyExpense {
   receiptRef    String?
   synced        Boolean  @default(true)
   createdAt     DateTime @default(now())
+}
+
+model ReferralPartner {
+  id             String     @id @default(cuid())
+  name           String
+  phone          String?
+  slug           String     @unique
+  commissionRate Float      @default(5)
+  notes          String?
+  active         Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  referrals      Referral[]
+}
+
+model Referral {
+  id               String           @id @default(cuid())
+  partnerId        String?
+  partner          ReferralPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  referrerName     String
+  referrerPhone    String?
+  referredName     String
+  referredPhone    String?
+  source           String           @default("pos") // "web" | "pos" | "manual"
+  quotationId      String?
+  receiptId        String?
+  orderAmount      Float            @default(0)
+  commissionAmount Float            @default(0)
+  status           String           @default("Pending") // "Pending" | "Converted" | "Rewarded"
+  notes            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 }

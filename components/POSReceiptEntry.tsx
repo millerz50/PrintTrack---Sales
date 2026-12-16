@@ -21,7 +21,8 @@ import {
   InventoryItem,
   User,
   ServiceItem,
-  Quotation
+  Quotation,
+  ReferralPartner
 } from '../types';
 import { storage, CompanyInfo } from '../services/storage';
 import { createSaleReceiptAction } from '@/app/actions/sales';
@@ -31,10 +32,12 @@ import { sendBrowserNotification, requestNotificationPermission } from '@/lib/no
 interface POSReceiptEntryProps {
   inventory: InventoryItem[];
   services: ServiceItem[];
+  referralPartners?: ReferralPartner[];
   activeUser: User;
   company: CompanyInfo;
   onReceiptCreated: (receipt: SaleReceipt) => void;
   onQuotationCreated?: (quotation: Quotation) => void;
+  onDataChanged?: () => void;
 }
 
 const CATEGORIES: PrintingCategory[] = [
@@ -56,10 +59,12 @@ const PAYMENT_METHODS: PaymentMethod[] = [
 export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
   inventory,
   services,
+  referralPartners = [],
   activeUser,
   company,
   onReceiptCreated,
-  onQuotationCreated
+  onQuotationCreated,
+  onDataChanged
 }) => {
   const currency = company.currency || '$';
 
@@ -75,6 +80,7 @@ export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
   });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
   const [discount, setDiscount] = useState<number>(0);
+  const [referredBy, setReferredBy] = useState('');
   const [notes, setNotes] = useState('');
   const [formNotice, setFormNotice] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
 
@@ -197,13 +203,18 @@ export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
       paymentMethod,
       tellerId: activeUser.id,
       tellerName: activeUser.name,
+      referredBy: referredBy.trim() || undefined,
       notes: notes.trim() || undefined
     });
 
     // Persist directly to database via Server Action
-    createSaleReceiptAction(newReceipt).catch(err => {
-      console.warn('[POS] Direct DB write fallback:', err);
-    });
+    createSaleReceiptAction({ ...newReceipt, referredBy: referredBy.trim() || undefined })
+      .then(() => {
+        if (onDataChanged) onDataChanged();
+      })
+      .catch(err => {
+        console.warn('[POS] Direct DB write fallback:', err);
+      });
 
     // Send Browser Notification
     sendBrowserNotification(`Receipt Issued: ${newReceipt.receiptNumber}`, {
@@ -218,6 +229,7 @@ export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
     setCustomerName('');
     setCustomerPhone('');
     setDiscount(0);
+    setReferredBy('');
     setNotes('');
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -269,12 +281,17 @@ export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
       status: 'Sent',
       notes: notes.trim() || undefined,
       terms: 'Valid for 14 calendar days from date of issue. 50% deposit required upon order confirmation.',
-      preparedBy: activeUser.name
+      preparedBy: activeUser.name,
+      referredBy: referredBy.trim() || undefined
     });
 
-    createQuotationAction(createdQuotation).catch(err => {
-      console.warn('[POS] Quotation DB save fallback:', err);
-    });
+    createQuotationAction({ ...createdQuotation, referredBy: referredBy.trim() || undefined })
+      .then(() => {
+        if (onDataChanged) onDataChanged();
+      })
+      .catch(err => {
+        console.warn('[POS] Quotation DB save fallback:', err);
+      });
 
     // Send Browser Notification
     sendBrowserNotification(`Quotation Generated: ${createdQuotation.quoteNumber}`, {
@@ -574,17 +591,40 @@ export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
               </div>
             </div>
 
-            <div className="mt-3">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Order Notes / Specifications (Optional)
-              </label>
-              <input
-                type="text"
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder="e.g. Gloss lamination finish, 24h rush turnaround"
-                className="w-full px-3 py-1.5 text-xs bg-slate-50/80 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-              />
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Referred By (Optional)
+                </label>
+                <input
+                  type="text"
+                  list="pos-referral-partners"
+                  value={referredBy}
+                  onChange={e => setReferredBy(e.target.value)}
+                  placeholder="Partner or referrer name"
+                  className="w-full px-3 py-1.5 text-xs bg-slate-50/80 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                />
+                <datalist id="pos-referral-partners">
+                  {referralPartners
+                    .filter(p => p.active)
+                    .map(p => (
+                      <option key={p.id} value={p.name} />
+                    ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Order Notes / Specifications (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder="e.g. Gloss lamination finish, 24h rush turnaround"
+                  className="w-full px-3 py-1.5 text-xs bg-slate-50/80 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
         </div>
