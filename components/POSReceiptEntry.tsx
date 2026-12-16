@@ -198,6 +198,17 @@ export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
   const taxAmount = company.taxRate > 0 ? Number(((subtotal - discount) * (company.taxRate / 100)).toFixed(2)) : 0;
   const totalAmount = Math.max(0, Number((subtotal - discount + taxAmount).toFixed(2)));
 
+  const serviceCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    items.forEach(i => {
+      const nameKey = i.description.trim().toLowerCase();
+      if (nameKey) {
+        map[nameKey] = (map[nameKey] || 0) + i.quantity;
+      }
+    });
+    return map;
+  }, [items]);
+
   const handleSaveAndIssueReceipt = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -346,30 +357,44 @@ export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
           {activeServices.map(service => {
             const inv = inventory.find(i => i.id === service.inventoryItemId);
             const isLowStock = inv && inv.currentStock <= inv.minThreshold;
+            const count = serviceCounts[service.name.trim().toLowerCase()] || 0;
 
             return (
               <button
                 key={service.id}
                 type="button"
                 onClick={() => handleAddService(service)}
-                className="text-left p-2.5 rounded-lg border border-slate-200 hover:border-indigo-400 bg-slate-50/70 hover:bg-indigo-50/50 transition flex flex-col justify-between group h-full shadow-xs"
+                className={`text-left p-3 rounded-xl border transition flex flex-col justify-between group h-full shadow-xs cursor-pointer relative overflow-hidden ${
+                  count > 0
+                    ? 'border-indigo-500 bg-indigo-50/90 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20 shadow-sm scale-[1.02]'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
               >
+                {count > 0 && (
+                  <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white font-black text-[10px] tabular-nums shadow-xs animate-pulse">
+                    x{count}
+                  </span>
+                )}
                 <div>
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
+                  <div className="flex items-center justify-between gap-1 pr-6">
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                       {service.code}
                     </span>
                     {inv && (
-                      <span className={`text-[10px] font-bold ${isLowStock ? 'text-amber-600' : 'text-slate-500'}`} title={`Current available stock: ${inv.currentStock} ${inv.unit}`}>
+                      <span className={`text-[10px] font-bold ${isLowStock ? 'text-amber-600' : 'text-slate-400'}`} title={`Current available stock: ${inv.currentStock} ${inv.unit}`}>
                         {inv.currentStock} left
                       </span>
                     )}
                   </div>
-                  <p className="text-xs font-semibold text-slate-800 mt-1.5 line-clamp-2 group-hover:text-indigo-700">{service.name}</p>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white mt-2 line-clamp-2 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">{service.name}</p>
                 </div>
-                <div className="mt-2 text-xs font-bold text-indigo-600">
-                  {currency}{service.price.toFixed(2)}
-                  <span className="text-[10px] font-normal text-slate-500 ml-0.5">/{service.unit}</span>
+                <div className="mt-3 flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
+                    {currency}{service.price.toFixed(2)}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    /{service.unit}
+                  </span>
                 </div>
               </button>
             );

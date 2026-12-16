@@ -18,6 +18,7 @@ import { HeaderBrand } from './HeaderBrand';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { MobileMenu } from './MobileMenu';
+import { PWAInstallButton } from '@/components/pwa/PWAInstallButton';
 
 import { AppTab } from '../hooks/useAppNavigation';
 import {
@@ -131,6 +132,8 @@ export function AppHeader({
             />
 
             <ThemeSwitcher />
+
+            <PWAInstallButton />
 
             <button
               type="button"
