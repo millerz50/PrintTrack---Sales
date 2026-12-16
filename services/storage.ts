@@ -13,7 +13,8 @@ import {
   PaymentMethod,
   MarketingCampaign,
   ClientLead,
-  UserRole
+  UserRole,
+  CompanyInfo
 } from '../types';
 import {
   INITIAL_INVENTORY,
@@ -142,17 +143,8 @@ export const INITIAL_CAMPAIGNS: MarketingCampaign[] = [
   }
 ];
 
-export interface CompanyInfo {
-  name: string;
-  tagline: string;
-  phone: string;
-  email: string;
-  address: string;
-  currency: string;
-  taxRate: number; // percentage, e.g. 0 or 16
-  receiptFooter: string;
-  logoUrl?: string;
-}
+
+export type { CompanyInfo };
 
 export const DEFAULT_COMPANY: CompanyInfo = {
   name: 'Magen Integrated Business Solutions (MIBS)',

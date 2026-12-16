@@ -98,17 +98,37 @@ export const POSReceiptEntry: React.FC<POSReceiptEntryProps> = ({
 
   // Selected quick preset helper
   const handleAddService = (service: ServiceItem) => {
-    const newItem: SaleItem = {
-      id: `item_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-      description: service.name,
-      category: service.category,
-      quantity: 1,
-      unitPrice: service.price,
-      totalPrice: service.price,
-      inventoryItemId: service.inventoryItemId,
-      stockDeductionQty: service.inventoryItemId ? 1 : 0
-    };
-    setItems(prev => [...prev, newItem]);
+    setItems(prev => {
+      // Check if there is already an item matching this service description
+      const existingIndex = prev.findIndex(
+        i => i.description.trim().toLowerCase() === service.name.trim().toLowerCase()
+      );
+
+      if (existingIndex >= 0) {
+        const updated = [...prev];
+        const current = updated[existingIndex];
+        const newQty = current.quantity + 1;
+        updated[existingIndex] = {
+          ...current,
+          quantity: newQty,
+          totalPrice: Number((newQty * current.unitPrice).toFixed(2))
+        };
+        return updated;
+      }
+
+      // Otherwise add a new line item
+      const newItem: SaleItem = {
+        id: `item_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+        description: service.name,
+        category: service.category,
+        quantity: 1,
+        unitPrice: service.price,
+        totalPrice: service.price,
+        inventoryItemId: service.inventoryItemId,
+        stockDeductionQty: service.inventoryItemId ? 1 : 0
+      };
+      return [...prev, newItem];
+    });
   };
 
   const handleAddItem = () => {

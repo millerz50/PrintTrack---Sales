@@ -683,3 +683,155 @@ export const exportQuotationPDF = async (
   doc.save(`Quotation_${quotation.quoteNumber}_${company.name.replace(/\s+/g, '_')}.pdf`);
 };
 
+
+export const exportWeeklyMonthlySummaryPDF = (
+  title: string,
+  startDate: string,
+  endDate: string,
+  sales: SaleReceipt[],
+  expenses: DailyExpense[],
+  summary: {
+    totalRevenue: number;
+    totalDiscounts: number;
+    totalTaxes: number;
+    totalTransactions: number;
+    totalCOGS: number;
+    totalExpenses: number;
+    grossProfit: number;
+    netProfit: number;
+    cashSales: number;
+    digitalSales: number;
+  },
+  categoryBreakdown: { category: string; qty: number; revenue: number }[],
+  company: CompanyInfo,
+  generatedBy: string
+) => {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4'
+  });
+
+  const currency = company.currency || '$';
+
+  // Header Banner
+  doc.setFillColor(26, 36, 56);
+  doc.rect(0, 0, 210, 30, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(16);
+  doc.setFont('helvetica', 'bold');
+  doc.text(company.name.toUpperCase(), 14, 12);
+
+  doc.setFontSize(8.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(200, 215, 235);
+  doc.text(`${company.tagline} | Tel: ${company.phone} | ${company.email}`, 14, 18);
+  doc.text(`Period: ${startDate} to ${endDate} | Generated: ${new Date().toLocaleDateString()} by ${generatedBy}`, 14, 24);
+
+  // Title Box
+  doc.setFillColor(245, 247, 250);
+  doc.roundedRect(14, 35, 182, 26, 2, 2, 'F');
+  doc.setDrawColor(220, 226, 235);
+  doc.roundedRect(14, 35, 182, 26, 2, 2, 'D');
+
+  doc.setTextColor(26, 36, 56);
+  doc.setFontSize(12);
+  doc.setFont('helvetica', 'bold');
+  doc.text(title.toUpperCase(), 18, 42);
+
+  // KPI Mini Strip
+  doc.setFontSize(7.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(100, 116, 139);
+  doc.text('TOTAL REVENUE', 18, 49);
+  doc.text('GROSS PROFIT', 65, 49);
+  doc.text('OPERATING COSTS', 112, 49);
+  doc.text('NET PROFIT', 158, 49);
+
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(16, 110, 60);
+  doc.text(`${currency}${summary.totalRevenue.toFixed(2)}`, 18, 56);
+
+  doc.setTextColor(30, 41, 59);
+  doc.text(`${currency}${summary.grossProfit.toFixed(2)}`, 65, 56);
+
+  doc.setTextColor(185, 28, 28);
+  doc.text(`${currency}${summary.totalExpenses.toFixed(2)}`, 112, 56);
+
+  doc.setTextColor(summary.netProfit >= 0 ? 16 : 185, summary.netProfit >= 0 ? 110 : 28, summary.netProfit >= 0 ? 60 : 28);
+  doc.text(`${currency}${summary.netProfit.toFixed(2)}`, 158, 56);
+
+  let currentY = 67;
+
+  // Section 1: Category Revenue Breakdown
+  doc.setFontSize(10.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(26, 36, 56);
+  doc.text('1. Revenue Breakdown by Service Category', 14, currentY);
+
+  const catRows = categoryBreakdown.map(c => [
+    c.category,
+    `${c.qty} units`,
+    `${currency}${c.revenue.toFixed(2)}`,
+    summary.totalRevenue > 0 ? `${((c.revenue / summary.totalRevenue) * 100).toFixed(1)}%` : '0%'
+  ]);
+
+  autoTable(doc, {
+    startY: currentY + 3,
+    head: [['Service Category', 'Units Sold', 'Total Revenue', 'Revenue Share']],
+    body: catRows.length > 0 ? catRows : [['No sales recorded in period', '-', '-', '-']],
+    theme: 'striped',
+    headStyles: { fillColor: [40, 53, 75], textColor: [255, 255, 255], fontSize: 7, fontStyle: 'bold' },
+    bodyStyles: { fontSize: 7 },
+    columnStyles: {
+      0: { cellWidth: 80 },
+      1: { cellWidth: 35, halign: 'center' },
+      2: { cellWidth: 35, halign: 'right', fontStyle: 'bold' },
+      3: { cellWidth: 32, halign: 'right' }
+    },
+    margin: { left: 14, right: 14 }
+  });
+
+  // @ts-ignore
+  currentY = doc.lastAutoTable.finalY + 8;
+
+  if (currentY > 230) {
+    doc.addPage();
+    currentY = 20;
+  }
+
+  // Section 2: Expense Audit Log
+  doc.setFontSize(10.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(26, 36, 56);
+  doc.text(`2. Operating Expense Ledger (${expenses.length} Entries)`, 14, currentY);
+
+  const expRows = expenses.map(e => [
+    e.date,
+    e.category,
+    e.description,
+    e.recordedBy,
+    `${currency}${e.amount.toFixed(2)}`
+  ]);
+
+  autoTable(doc, {
+    startY: currentY + 3,
+    head: [['Date', 'Category', 'Description', 'Recorded By', 'Amount']],
+    body: expRows.length > 0 ? expRows : [['-', '-', 'No expenses recorded in period', '-', `${currency}0.00`]],
+    theme: 'striped',
+    headStyles: { fillColor: [153, 27, 27], textColor: [255, 255, 255], fontSize: 7, fontStyle: 'bold' },
+    bodyStyles: { fontSize: 7 },
+    columnStyles: {
+      0: { cellWidth: 25 },
+      1: { cellWidth: 40 },
+      2: { cellWidth: 70 },
+      3: { cellWidth: 25 },
+      4: { cellWidth: 22, halign: 'right', fontStyle: 'bold' }
+    },
+    margin: { left: 14, right: 14 }
+  });
+
+  doc.save(`Summary_Report_${startDate}_to_${endDate}.pdf`);
+};

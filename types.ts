@@ -265,3 +265,16 @@ export interface ReferralRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface CompanyInfo {
+  name: string;
+  tagline: string;
+  phone: string;
+  email: string;
+  address: string;
+  currency: string;
+  taxRate: number;
+  receiptFooter: string;
+  logoUrl?: string;
+  ownerName?: string;
+}

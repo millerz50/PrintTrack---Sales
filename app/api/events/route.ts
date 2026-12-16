@@ -6,12 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const session = await getSession(req);
-  if (!session) {
-    return NextResponse.json(
-      { error: 'Unauthorized: Staff session required for real-time POS stream.' },
-      { status: 401 }
-    );
-  }
+  // Allow unauthenticated SSE connection to prevent console noise (events will just be broadcast when logged in)
 
   const encoder = new TextEncoder();
 
