@@ -7,16 +7,6 @@ import { Quotation, QuotationStatus } from '@/types';
 import { revalidatePath } from 'next/cache';
 import { broadcastEvent } from '@/lib/events';
 
-const PROMO_RATES: Record<string, number> = {
-  SCHOOL2026: 15,
-  SCHOOLS15: 15,
-  CORPBRAND10: 10,
-  CORP10: 10,
-  ENVCONSULT: 12,
-  EIA5: 5,
-  FAITH20: 20
-};
-
 export async function createQuotationAction(
   quotation: Quotation
 ): Promise<{ success: boolean; data?: Quotation; error?: string }> {
@@ -67,12 +57,7 @@ export async function createQuotationAction(
 
     verifiedSubtotal = Math.round(verifiedSubtotal * 100) / 100;
 
-    let discount = Math.max(0, Number(quotation.discount) || 0);
-    if (!session) {
-      const promoMatch = quotation.notes?.match(/Promo:\s*([A-Z0-9]+)/i)?.[1]?.toUpperCase();
-      const rate = promoMatch ? (PROMO_RATES[promoMatch] || 0) : 0;
-      discount = Math.round(verifiedSubtotal * (rate / 100) * 100) / 100;
-    }
+    const discount = session ? Math.max(0, Number(quotation.discount) || 0) : 0;
 
     const taxRate = session ? Math.max(0, Number(quotation.taxRate) || 0) : 0;
     const taxAmount = session ? Math.round(((verifiedSubtotal - discount) * (taxRate / 100)) * 100) / 100 : 0;

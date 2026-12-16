@@ -85,7 +85,6 @@ export const INITIAL_CAMPAIGNS: MarketingCampaign[] = [
     startDate: '2026-09-01',
     endDate: '2026-10-15',
     targetAudience: 'Schools & Academies',
-    promoCode: 'SCHOOL2026',
     description: 'Special bulk printing and spiral/hardcover binding rates for primary & secondary schools, including Shona Novels, Science/History modules, and terminal report booklets.',
     flyerHeadline: 'High-Quality Educational Printing at Subsidized Bulk Rates!',
     whatsappPitch: 'Greetings from Magen Media & Print Solutions! 📚 We are currently offering schools a special 15% discount on all Curriculum Modules, Schemes of Work, and Student Report Books with free delivery for orders over 50 copies. Reply with your quantities for a formal quotation today!',
@@ -102,7 +101,6 @@ export const INITIAL_CAMPAIGNS: MarketingCampaign[] = [
     startDate: '2026-09-01',
     endDate: '2026-11-30',
     targetAudience: 'Corporate & SMEs',
-    promoCode: 'CORPBRAND10',
     description: 'Complete corporate identity and expo promotion bundle for companies, exhibitions, and product launches.',
     flyerHeadline: 'Elevate Your Corporate Identity with Premium Media & Apparel Branding',
     whatsappPitch: 'Elevate your brand presence with Magen Integrated Solutions! 💼 Upgrade your team uniform with premium DTF printed t-shirts and executive roll-up banners. Special bundle discounts available this month. Contact us for a customized corporate proposal.',
@@ -119,7 +117,6 @@ export const INITIAL_CAMPAIGNS: MarketingCampaign[] = [
     startDate: '2026-08-15',
     endDate: '2026-12-31',
     targetAudience: 'Environmental & Consultancy',
-    promoCode: 'ENVCONSULT',
     description: 'Fast-turnaround executive hardcover binding with gold-foil lettering, color maps, and compliance documentation for environmental impact assessments and corporate prospectuses.',
     flyerHeadline: 'Professional Technical Documentation & Environmental Consultancy Reports',
     whatsappPitch: 'Need urgent professional binding for your Environmental Impact Assessment (EIA) or prospectus reports? 🌍 Magen Integrated Solutions provides executive hardcover binding with crisp color cartography printing. Call us today for expedited turnaround!',
@@ -136,7 +133,6 @@ export const INITIAL_CAMPAIGNS: MarketingCampaign[] = [
     startDate: '2026-09-05',
     endDate: '2026-10-31',
     targetAudience: 'Churches & Events',
-    promoCode: 'FAITH20',
     description: 'Discounted promotional package for church conferences, crusades, weddings, and community rallies.',
     flyerHeadline: 'Inspire Your Audience with Vibrant Event Graphics & Banners',
     whatsappPitch: 'Planning an upcoming conference, wedding, or church convention? 🌟 Magen Print Solutions offers vibrant large-format PVC banners, flyers, and customized gift mugs at 20% off. Request a quote or visit our workshop today!',
@@ -716,14 +712,11 @@ class StorageService {
     customerAddress?: string;
     items: import('../types').QuotationItem[];
     clientNotes?: string;
-    promoCode?: string;
-    discount?: number;
   }): Quotation {
     const today = new Date().toISOString().split('T')[0];
     const validUntil = new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
     const subtotal = data.items.reduce((sum, item) => sum + (item.totalPrice || 0), 0);
-    const discount = data.discount || 0;
-    const totalAmount = Math.max(0, subtotal - discount);
+    const totalAmount = Math.max(0, subtotal);
 
     const quoteNumber = `COT-${today.replace(/-/g, '').slice(2)}-${Math.floor(100 + Math.random() * 900)}`;
 
@@ -738,12 +731,12 @@ class StorageService {
       customerAddress: data.customerAddress?.trim(),
       items: data.items,
       subtotal,
-      discount,
+      discount: 0,
       taxRate: 0,
       taxAmount: 0,
       totalAmount,
       status: 'Sent',
-      notes: data.promoCode ? `Promo: ${data.promoCode}. ${data.clientNotes || ''}` : data.clientNotes,
+      notes: data.clientNotes,
       clientNotes: data.clientNotes,
       terms: 'Quotation valid for 14 days. 50% deposit required on job confirmation; balance on collection/delivery.',
       preparedBy: 'Online Web Request',
@@ -851,7 +844,6 @@ class StorageService {
       startDate: campaign.startDate || new Date().toISOString().split('T')[0],
       endDate: campaign.endDate || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
       targetAudience: campaign.targetAudience || 'Schools & Academies',
-      promoCode: campaign.promoCode || `PROMO${Math.floor(1000 + Math.random() * 9000)}`,
       description: campaign.description || '',
       whatsappPitch: campaign.whatsappPitch || '',
       flyerHeadline: campaign.flyerHeadline || campaign.title,

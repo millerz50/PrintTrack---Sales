@@ -68,7 +68,6 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({
   const [formDiscount, setFormDiscount] = useState<number>(10);
   const [formStartDate, setFormStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [formEndDate, setFormEndDate] = useState(new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]);
-  const [formPromoCode, setFormPromoCode] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [formWhatsappPitch, setFormWhatsappPitch] = useState('');
   const [formHeadline, setFormHeadline] = useState('');
@@ -88,7 +87,7 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({
     : 0;
 
   const handleCopyPitch = (campaign: MarketingCampaign) => {
-    const textToCopy = `${campaign.whatsappPitch}\n\n🏷️ Use Promo Code: *${campaign.promoCode || 'SPECIAL'}* for ${campaign.discountPercentage}% OFF.\n📞 Contact: ${company.phone}\n📍 ${company.name} - ${company.tagline}`;
+    const textToCopy = `${campaign.whatsappPitch}\n\n🏷️ Enjoy ${campaign.discountPercentage}% OFF on this package.\n📞 Contact: ${company.phone}\n📍 ${company.name} - ${company.tagline}`;
     navigator.clipboard.writeText(textToCopy);
     setCopiedId(campaign.id);
     setTimeout(() => setCopiedId(null), 2500);
@@ -115,7 +114,6 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({
     setFormDiscount(10);
     setFormStartDate(new Date().toISOString().split('T')[0]);
     setFormEndDate(new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]);
-    setFormPromoCode(`SAVE${Math.floor(10 + Math.random() * 90)}`);
     setFormDescription('');
     setFormWhatsappPitch('');
     setFormHeadline('');
@@ -131,7 +129,6 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({
     setFormDiscount(c.discountPercentage);
     setFormStartDate(c.startDate);
     setFormEndDate(c.endDate);
-    setFormPromoCode(c.promoCode || '');
     setFormDescription(c.description);
     setFormWhatsappPitch(c.whatsappPitch);
     setFormHeadline(c.flyerHeadline);
@@ -145,19 +142,18 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({
     // Auto-generate WhatsApp pitch if blank
     let pitch = formWhatsappPitch.trim();
     if (!pitch) {
-      pitch = `Greetings from ${company.name}! 🌟 Enjoy an exclusive ${formDiscount}% discount on ${formCategory === 'All Services' ? 'all media & print orders' : formCategory} with code *${formPromoCode || 'SPECIAL'}*. Valid until ${formEndDate}. Reply to get your custom quotation today!`;
+      pitch = `Greetings from ${company.name}! 🌟 Enjoy an exclusive ${formDiscount}% discount on ${formCategory === 'All Services' ? 'all media & print orders' : formCategory}. Valid until ${formEndDate}. Reply to get your custom quotation today!`;
     }
 
     storage.saveMarketingCampaign({
       id: editingCampaign ? editingCampaign.id : undefined,
       title: formTitle.trim(),
-      subtitle: formSubtitle.trim() || `${formDiscount}% Special Promotional Discount`,
+      subtitle: formSubtitle.trim() || `${formDiscount}% Special Package Discount`,
       targetAudience: formAudience,
       category: formCategory,
       discountPercentage: formDiscount,
       startDate: formStartDate,
       endDate: formEndDate,
-      promoCode: formPromoCode.trim().toUpperCase() || undefined,
       description: formDescription.trim(),
       whatsappPitch: pitch,
       flyerHeadline: formHeadline.trim() || formTitle.trim(),
@@ -270,11 +266,6 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({
                       <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-200">
                         {camp.targetAudience}
                       </span>
-                      {camp.promoCode && (
-                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300">
-                          {camp.promoCode}
-                        </span>
-                      )}
                     </div>
                     <h3 className="text-base font-bold text-slate-900 pt-1">
                       {camp.title}
@@ -385,7 +376,7 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({
                     onClick={() => {
                       if (onStartQuotationWithPromo) {
                         onStartQuotationWithPromo({
-                          code: camp.promoCode || 'PROMO',
+                          code: '',
                           discount: camp.discountPercentage,
                           title: camp.title
                         });
@@ -491,34 +482,19 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Discount Percentage (%): *
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={80}
-                    required
-                    value={formDiscount}
-                    onChange={e => setFormDiscount(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none font-bold text-emerald-700"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Promo / Quotation Code:
-                  </label>
-                  <input
-                    type="text"
-                    value={formPromoCode}
-                    onChange={e => setFormPromoCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. SCHOOL2026"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none font-mono font-bold"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Discount Percentage (%): *
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={80}
+                  required
+                  value={formDiscount}
+                  onChange={e => setFormDiscount(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none font-bold text-emerald-700"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

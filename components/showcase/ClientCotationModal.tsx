@@ -17,7 +17,6 @@ import {
   MapPin,
   Clock,
   ShieldCheck,
-  Tag,
   ArrowRight
 } from 'lucide-react';
 import { ServiceItem, QuotationItem, Quotation } from '@/types';
@@ -30,7 +29,6 @@ interface ClientCotationModalProps {
   services: ServiceItem[];
   company: CompanyInfo;
   initialItems?: QuotationItem[];
-  initialPromoCode?: string;
 }
 
 export function ClientCotationModal({
@@ -38,8 +36,7 @@ export function ClientCotationModal({
   onClose,
   services,
   company,
-  initialItems = [],
-  initialPromoCode = ''
+  initialItems = []
 }: ClientCotationModalProps) {
   if (!isOpen) return null;
 
@@ -52,7 +49,6 @@ export function ClientCotationModal({
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [clientNotes, setClientNotes] = useState('');
-  const [promoCode, setPromoCode] = useState(initialPromoCode);
 
   // Quote Items
   const [items, setItems] = useState<QuotationItem[]>(
@@ -82,16 +78,8 @@ export function ClientCotationModal({
   const [submittedQuote, setSubmittedQuote] = useState<Quotation | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Discount computation based on promo
   const subtotal = items.reduce((sum, item) => sum + (item.totalPrice || 0), 0);
-  let discountPercent = 0;
-  if (promoCode.trim().toUpperCase() === 'SCHOOL2026') discountPercent = 15;
-  else if (promoCode.trim().toUpperCase() === 'CORPBRAND10') discountPercent = 10;
-  else if (promoCode.trim().toUpperCase() === 'ENVCONSULT') discountPercent = 12;
-  else if (promoCode.trim().toUpperCase() === 'FAITH20') discountPercent = 20;
-
-  const discountAmount = Math.round((subtotal * (discountPercent / 100)) * 100) / 100;
-  const totalAmount = Math.max(0, subtotal - discountAmount);
+  const totalAmount = Math.max(0, subtotal);
 
   const handleAddItem = () => {
     const s = services.find(item => item.id === selectedServiceId);
@@ -169,9 +157,7 @@ export function ClientCotationModal({
         customerEmail: customerEmail.trim() || undefined,
         customerAddress: customerAddress.trim() || undefined,
         items,
-        clientNotes: clientNotes.trim() || undefined,
-        promoCode: promoCode.trim() || undefined,
-        discount: discountAmount
+        clientNotes: clientNotes.trim() || undefined
       });
 
       createQuotationAction(created).catch(err => {
@@ -194,7 +180,6 @@ export function ClientCotationModal({
       `*Items Requested:*`,
       ...quote.items.map(i => `• ${i.quantity}x ${i.description} @ ${currency}${i.unitPrice.toFixed(2)} = ${currency}${i.totalPrice.toFixed(2)}`),
       `*Estimated Subtotal:* ${currency}${quote.subtotal.toFixed(2)}`,
-      quote.discount ? `*Discount (${discountPercent}%):* -${currency}${quote.discount.toFixed(2)}` : null,
       `*Estimated Total:* ${currency}${quote.totalAmount.toFixed(2)}`,
       quote.clientNotes ? `*Notes:* ${quote.clientNotes}` : null,
       ``,
@@ -515,35 +500,12 @@ export function ClientCotationModal({
               />
             </div>
 
-            {/* Step 4: Promo Code & Price Calculation */}
+            {/* Step 4: Price Summary */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
-              <div className="flex items-center space-x-2">
-                <Tag className="w-4 h-4 text-emerald-600" />
-                <input
-                  type="text"
-                  placeholder="Have a promo code? (e.g. SCHOOL2026)"
-                  value={promoCode}
-                  onChange={e => setPromoCode(e.target.value.toUpperCase())}
-                  className="flex-1 text-xs py-1.5 px-3 bg-white border border-slate-300 rounded-lg uppercase font-mono tracking-wider outline-none"
-                />
-                {discountPercent > 0 && (
-                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-1 rounded-md border border-emerald-300">
-                    {discountPercent}% OFF APPLIED
-                  </span>
-                )}
-              </div>
-
-              <div className="flex justify-between text-xs text-slate-600 pt-1">
+              <div className="flex justify-between text-xs text-slate-600">
                 <span>Subtotal (Estimated):</span>
                 <span className="font-mono">{currency}{subtotal.toFixed(2)}</span>
               </div>
-
-              {discountAmount > 0 && (
-                <div className="flex justify-between text-xs text-emerald-700 font-semibold">
-                  <span>Special Promotional Discount:</span>
-                  <span className="font-mono">-{currency}{discountAmount.toFixed(2)}</span>
-                </div>
-              )}
 
               <div className="border-t border-slate-200 pt-2 flex justify-between items-center text-sm font-black text-slate-900">
                 <span>Total Estimated Cotation:</span>

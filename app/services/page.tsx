@@ -304,7 +304,7 @@ export default async function ServicesDirectoryPage({
                 Need a combined multi-item pro-forma quotation?
               </h2>
               <p className="text-xs sm:text-sm text-slate-300">
-                Combine modules, DTF apparel, flyers, and design packages into a single official cotation with institutional promo codes.
+                Combine modules, print jobs, apparel, and design services into a single official cotation.
               </p>
             </div>
             <Link

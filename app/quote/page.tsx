@@ -30,9 +30,9 @@ export const metadata: Metadata = {
 export default async function QuotePage({
   searchParams,
 }: {
-  searchParams: Promise<{ service?: string; qty?: string; promo?: string }>;
+  searchParams: Promise<{ service?: string; qty?: string }>;
 }) {
-  const [{ service, qty, promo }, showcaseState, session] = await Promise.all([
+  const [{ service, qty }, showcaseState, session] = await Promise.all([
     searchParams,
     getPublicShowcaseStateAction(),
     getSession(),
@@ -77,7 +77,7 @@ export default async function QuotePage({
             Build Your Official Print &amp; Media Cotation
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl">
-            Combine multiple print services, specify quantities, apply institutional promo codes, and submit directly to our Mount Darwin workshop queue.
+            Combine multiple print services, specify quantities, and submit directly to our Mount Darwin shop queue.
           </p>
         </div>
       </section>
@@ -89,7 +89,6 @@ export default async function QuotePage({
             services={showcaseState.services}
             initialServiceCode={service}
             initialQty={parsedQty}
-            initialPromo={promo}
           />
         </div>
       </section>

@@ -74,7 +74,6 @@ export function PublicShowcaseWebsite({
   const [quoteBasket, setQuoteBasket] = useState<QuotationItem[]>([]);
   const [isCotationModalOpen, setIsCotationModalOpen] = useState(false);
   const [isStaffLoginOpen, setIsStaffLoginOpen] = useState(false);
-  const [activePromoCode, setActivePromoCode] = useState('');
 
   const [estimatorServiceId, setEstimatorServiceId] = useState<string>(services[0]?.id || '');
   const [estimatorQty, setEstimatorQty] = useState<number>(50);
@@ -131,8 +130,7 @@ export function PublicShowcaseWebsite({
     setIsCotationModalOpen(true);
   };
 
-  const handleApplyPromo = (code: string) => {
-    setActivePromoCode(code);
+  const handleOpenQuoteModal = () => {
     setIsCotationModalOpen(true);
   };
 
@@ -609,10 +607,10 @@ export function PublicShowcaseWebsite({
               </div>
               <button
                 type="button"
-                onClick={() => handleApplyPromo('SCHOOLS15')}
+                onClick={handleOpenQuoteModal}
                 className="mt-6 w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-xs transition cursor-pointer"
               >
-                Apply Promo SCHOOLS15
+                Request School Quote
               </button>
             </div>
 
@@ -646,10 +644,10 @@ export function PublicShowcaseWebsite({
               </div>
               <button
                 type="button"
-                onClick={() => handleApplyPromo('CORP10')}
+                onClick={handleOpenQuoteModal}
                 className="mt-6 w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition cursor-pointer"
               >
-                Apply Promo CORP10
+                Request Corporate Quote
               </button>
             </div>
 
@@ -683,10 +681,10 @@ export function PublicShowcaseWebsite({
               </div>
               <button
                 type="button"
-                onClick={() => handleApplyPromo('EIA5')}
+                onClick={handleOpenQuoteModal}
                 className="mt-6 w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-xs transition cursor-pointer"
               >
-                Apply Promo EIA5
+                Request EIA Quote
               </button>
             </div>
           </div>
@@ -889,7 +887,6 @@ export function PublicShowcaseWebsite({
         services={activeServices}
         company={company}
         initialItems={quoteBasket}
-        initialPromoCode={activePromoCode}
       />
 
       <StaffLoginModal

@@ -8,7 +8,6 @@ import {
   Trash2,
   CheckCircle2,
   Send,
-  Tag,
   AlertCircle,
   ArrowLeft,
 } from 'lucide-react';
@@ -21,25 +20,13 @@ interface PublicQuoteBuilderProps {
   services: ServiceItem[];
   initialServiceCode?: string;
   initialQty?: number;
-  initialPromo?: string;
 }
-
-const PROMO_RATES: Record<string, number> = {
-  SCHOOL2026: 15,
-  SCHOOLS15: 15,
-  CORPBRAND10: 10,
-  CORP10: 10,
-  ENVCONSULT: 12,
-  EIA5: 5,
-  FAITH20: 20,
-};
 
 export function PublicQuoteBuilder({
   company,
   services,
   initialServiceCode = '',
   initialQty = 10,
-  initialPromo = '',
 }: PublicQuoteBuilderProps) {
   const currency = company.currency || '$';
   const activeServices = useMemo(() => services.filter((s) => s.active !== false), [services]);
@@ -74,7 +61,6 @@ export function PublicQuoteBuilder({
 
   const [selectedServiceId, setSelectedServiceId] = useState(defaultService?.id || '');
   const [addQty, setAddQty] = useState<number>(10);
-  const [promoCode, setPromoCode] = useState(initialPromo);
 
   const [customerName, setCustomerName] = useState('');
   const [customerOrg, setCustomerOrg] = useState('');
@@ -88,10 +74,7 @@ export function PublicQuoteBuilder({
   const [submittedQuote, setSubmittedQuote] = useState<Quotation | null>(null);
 
   const subtotal = items.reduce((sum, i) => sum + i.totalPrice, 0);
-  const promoKey = promoCode.trim().toUpperCase();
-  const discountRate = PROMO_RATES[promoKey] || 0;
-  const discountAmount = Math.round(subtotal * (discountRate / 100) * 100) / 100;
-  const totalAmount = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100);
+  const totalAmount = Math.max(0, Math.round(subtotal * 100) / 100);
 
   const handleAddLine = () => {
     const svc = activeServices.find((s) => s.id === selectedServiceId);
@@ -177,17 +160,12 @@ export function PublicQuoteBuilder({
         customerAddress: customerAddress.trim() || undefined,
         items,
         subtotal,
-        discount: discountAmount,
+        discount: 0,
         taxRate: 0,
         taxAmount: 0,
         totalAmount,
         status: 'Sent',
-        notes: [
-          promoKey && discountRate > 0 ? `Promo: ${promoKey}` : null,
-          clientNotes.trim() || null,
-        ]
-          .filter(Boolean)
-          .join(' | ') || undefined,
+        notes: clientNotes.trim() || undefined,
         terms: '50% deposit upon order confirmation. Quotation valid for 14 calendar days.',
         preparedBy: 'Online Web Request',
         createdAt: today.toISOString(),
@@ -376,39 +354,15 @@ export function PublicQuoteBuilder({
           </div>
         </div>
 
-        {/* Promo & Summary */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Tag className="w-4 h-4 text-emerald-600" />
-              <label className="text-xs font-semibold text-slate-700">
-                Institutional Promo Code (Optional)
-              </label>
-            </div>
-            <input
-              type="text"
-              value={promoCode}
-              onChange={(e) => setPromoCode(e.target.value)}
-              placeholder="e.g. SCHOOLS15 or CORP10"
-              className="sm:w-56 px-3 py-2 text-xs font-mono uppercase bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            />
+        {/* Price Summary */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-2.5 text-xs">
+          <div className="flex justify-between text-slate-600">
+            <span>Subtotal</span>
+            <span className="font-semibold tabular-nums">{currency}{subtotal.toFixed(2)}</span>
           </div>
-
-          <div className="pt-3 border-t border-slate-100 space-y-1.5 text-xs">
-            <div className="flex justify-between text-slate-600">
-              <span>Subtotal</span>
-              <span className="font-semibold tabular-nums">{currency}{subtotal.toFixed(2)}</span>
-            </div>
-            {discountAmount > 0 && (
-              <div className="flex justify-between text-emerald-700 font-semibold">
-                <span>Promo Discount ({discountRate}%)</span>
-                <span className="tabular-nums">-{currency}{discountAmount.toFixed(2)}</span>
-              </div>
-            )}
-            <div className="flex justify-between text-base font-bold text-slate-950 pt-2 border-t border-slate-100">
-              <span>Estimated Cotation Total</span>
-              <span className="text-emerald-700 tabular-nums">{currency}{totalAmount.toFixed(2)}</span>
-            </div>
+          <div className="flex justify-between text-base font-bold text-slate-950 pt-2 border-t border-slate-100">
+            <span>Estimated Cotation Total</span>
+            <span className="text-emerald-700 tabular-nums">{currency}{totalAmount.toFixed(2)}</span>
           </div>
         </div>
       </div>

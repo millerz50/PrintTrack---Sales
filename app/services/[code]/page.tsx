@@ -276,13 +276,7 @@ export default async function ServiceDetailPage({
                             {currency}{net.toFixed(2)}
                           </span>
                           <Link
-                            href={`/quote?service=${encodeURIComponent(service.code)}&qty=${tier.qty}${
-                              tier.discount >= 15
-                                ? '&promo=SCHOOLS15'
-                                : tier.discount >= 10
-                                ? '&promo=CORP10'
-                                : ''
-                            }`}
+                            href={`/quote?service=${encodeURIComponent(service.code)}&qty=${tier.qty}`}
                             className="text-emerald-700 hover:underline font-semibold whitespace-nowrap"
                           >
                             Quote &rarr;
