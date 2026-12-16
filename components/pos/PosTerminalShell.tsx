@@ -128,11 +128,15 @@ export function PosTerminalShell({
   };
 
   const handleLockPos = async () => {
-    await logoutStaffAction();
-    await storage.lockPos();
+    storage.lockPos();
     setSessionUser(null);
     appData.setActiveUser(null);
-    router.refresh();
+    try {
+      await logoutStaffAction();
+    } catch {
+      // ignore
+    }
+    window.location.href = '/pos';
   };
 
   const handleNavigateToWebsite = () => {
