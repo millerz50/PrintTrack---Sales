@@ -16,79 +16,20 @@ export function HeaderBrand({
 }: HeaderBrandProps) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-
-      <div
-        className="
-          flex h-10 w-10 shrink-0
-          items-center justify-center
-          overflow-hidden
-          rounded-xl
-          bg-white
-          ring-1
-          ring-slate-200
-
-          dark:ring-slate-700
-        "
-      >
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-slate-200 dark:ring-slate-700">
         <MagenLogo
           variant="monogram"
           size="sm"
-          className="h-10 w-10"
+          className="h-9 w-9"
         />
       </div>
 
       <div className="min-w-0">
-        <div className="flex items-center gap-2">
-
-          <h1
-            className="
-              truncate
-              text-sm
-              font-bold
-              tracking-tight
-              text-slate-900
-              dark:text-white
-
-              sm:text-base
-            "
-          >
-            {company.name}
-          </h1>
-
-          <span
-            className="
-              hidden
-              rounded-full
-              bg-emerald-500/10
-              px-2
-              py-0.5
-              text-[9px]
-              font-bold
-              uppercase
-              tracking-wider
-              text-emerald-700
-
-              dark:text-emerald-400
-
-              md:inline-flex
-            "
-          >
-            {appMode === 'pos' ? 'POS' : 'Marketing'}
-          </span>
-        </div>
-
-        <p
-          className="
-            hidden
-            truncate
-            text-[10px]
-            text-slate-500
-            dark:text-slate-400
-
-            sm:block
-          "
-        >
-          {company.tagline}
+        <h1 className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+          {company.name}
+        </h1>
+        <p className="hidden truncate text-[11px] text-slate-500 dark:text-slate-400 sm:block">
+          {appMode === 'pos' ? 'POS Terminal' : 'Marketing Studio'} &middot; {company.tagline}
         </p>
       </div>
     </div>

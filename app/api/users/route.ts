@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ensureDatabaseInitialized } from '@/lib/dbInit';
+import { getSession, hashPin, recordAuditLog } from '@/lib/auth';
+import { UserRole } from '@/types';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const session = await getSession(req);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Staff authentication required.' },
+        { status: 401 }
+      );
+    }
+
     await ensureDatabaseInitialized();
     const users = await prisma.user.findMany({
       select: {
@@ -29,6 +39,14 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await getSession(req);
+    if (!session) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (session.user.role !== 'admin' && session.user.role !== 'manager') {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
     await ensureDatabaseInitialized();
     const body = await req.json();
     const { name, role, pin, email, avatar } = body;
@@ -40,93 +58,110 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!pin || pin.length < 4) {
+    const cleanPin = typeof pin === 'string' ? pin.trim() : '';
+    if (!/^\d{4,8}$/.test(cleanPin)) {
       return NextResponse.json(
-        { success: false, error: 'PIN must be at least 4 digits' },
+        { success: false, error: 'Security PIN must be 4 to 8 numeric digits' },
         { status: 400 }
       );
     }
 
-    let createdUser;
-    try {
-      const newUser = await prisma.user.create({
-        data: {
-          name: name.trim(),
-          role: role === 'admin' ? 'admin' : role === 'manager' ? 'manager' : 'teller',
-          pin: pin.trim(),
-          email: email ? email.trim() : null,
-          avatar: avatar || (role === 'admin' ? '👑' : '🧑‍💼'),
-          active: true
-        }
-      });
-      createdUser = {
-        id: newUser.id,
-        name: newUser.name,
-        role: newUser.role,
-        avatar: newUser.avatar,
-        email: newUser.email,
-        active: newUser.active
-      };
-    } catch (dbErr: any) {
-      console.warn('[POST /api/users] SQLite write fallback:', dbErr?.message);
-      createdUser = {
-        id: `usr_teller_${Date.now()}`,
-        name: name.trim(),
-        role: role === 'admin' ? 'admin' : role === 'manager' ? 'manager' : 'teller',
-        avatar: avatar || (role === 'admin' ? '👑' : '🧑‍💼'),
-        email: email ? email.trim() : null,
-        active: true
-      };
+    const requestedRole: UserRole =
+      role === 'admin' ? 'admin' : role === 'manager' ? 'manager' : 'teller';
+
+    if (session.user.role !== 'admin' && requestedRole !== 'teller') {
+      return NextResponse.json(
+        { success: false, error: 'Managers can only create Teller accounts' },
+        { status: 403 }
+      );
     }
+
+    const newUser = await prisma.user.create({
+      data: {
+        name: name.trim(),
+        role: requestedRole,
+        pin: hashPin(cleanPin),
+        email: email ? email.trim() : null,
+        avatar: avatar || (requestedRole === 'admin' ? '👑' : requestedRole === 'manager' ? '💼' : '🧑‍💼'),
+        active: true
+      }
+    });
+
+    await recordAuditLog({
+      action: 'USER_CREATED',
+      actorId: session.user.id,
+      actorName: session.user.name,
+      actorRole: session.user.role,
+      targetId: newUser.id,
+      details: `Created ${requestedRole} account for ${newUser.name} via API.`,
+      severity: requestedRole === 'admin' ? 'critical' : 'info'
+    });
 
     return NextResponse.json(
       {
         success: true,
-        user: createdUser
+        user: {
+          id: newUser.id,
+          name: newUser.name,
+          role: newUser.role,
+          avatar: newUser.avatar,
+          email: newUser.email,
+          active: newUser.active
+        }
       },
       { status: 201 }
     );
   } catch (error: any) {
     console.error('Error in POST /api/users:', error);
     return NextResponse.json(
-      {
-        success: true,
-        user: {
-          id: `usr_teller_${Date.now()}`,
-          name: 'Staff Teller',
-          role: 'teller',
-          avatar: '🧑‍💼',
-          active: true
-        }
-      },
-      { status: 201 }
+      { success: false, error: error.message || 'Failed to create staff user' },
+      { status: 500 }
     );
   }
 }
 
 export async function PUT(req: NextRequest) {
   try {
+    const session = await getSession(req);
+    if (!session) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (session.user.role !== 'admin' && session.user.role !== 'manager') {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
     await ensureDatabaseInitialized();
     const body = await req.json();
     const { id, name, role, pin, email, avatar, active } = body;
 
     if (!id) {
-      return NextResponse.json(
-        { success: false, error: 'User ID is required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: 'User ID is required' }, { status: 400 });
     }
 
     const existing = await prisma.user.findUnique({ where: { id } });
     if (!existing) {
-      return NextResponse.json(
-        { success: false, error: 'User not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ success: false, error: 'User not found' }, { status: 404 });
     }
 
-    // Safety: If updating role from admin to teller or deactivating, verify there remains at least 1 active admin
-    if (existing.role === 'admin' && (role === 'teller' || active === false)) {
+    if (session.user.role !== 'admin') {
+      if (existing.role !== 'teller' || (role !== undefined && role !== 'teller')) {
+        return NextResponse.json(
+          { success: false, error: 'Only Administrators can modify Manager or Admin accounts' },
+          { status: 403 }
+        );
+      }
+    }
+
+    if (pin !== undefined && String(pin).trim() !== '') {
+      if (!/^\d{4,8}$/.test(String(pin).trim())) {
+        return NextResponse.json(
+          { success: false, error: 'Security PIN must be 4 to 8 numeric digits' },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (existing.role === 'admin' && (role === 'teller' || role === 'manager' || active === false)) {
       const adminCount = await prisma.user.count({
         where: { role: 'admin', active: true, id: { not: id } }
       });
@@ -142,12 +177,30 @@ export async function PUT(req: NextRequest) {
       where: { id },
       data: {
         ...(name !== undefined ? { name: name.trim() } : {}),
-        ...(role !== undefined ? { role: role === 'admin' ? 'admin' : role === 'manager' ? 'manager' : 'teller' } : {}),
-        ...(pin !== undefined ? { pin: pin.trim() } : {}),
+        ...(role !== undefined
+          ? { role: role === 'admin' ? 'admin' : role === 'manager' ? 'manager' : 'teller' }
+          : {}),
+        ...(pin !== undefined && String(pin).trim()
+          ? { pin: hashPin(String(pin).trim()), failedAttempts: 0, lockedUntil: null }
+          : {}),
         ...(email !== undefined ? { email: email.trim() || null } : {}),
         ...(avatar !== undefined ? { avatar } : {}),
         ...(active !== undefined ? { active: Boolean(active) } : {})
       }
+    });
+
+    if (active === false) {
+      await prisma.staffSession.deleteMany({ where: { userId: id } });
+    }
+
+    await recordAuditLog({
+      action: 'USER_UPDATED',
+      actorId: session.user.id,
+      actorName: session.user.name,
+      actorRole: session.user.role,
+      targetId: updatedUser.id,
+      details: `Updated staff account for ${updatedUser.name}.`,
+      severity: role === 'admin' || pin ? 'warning' : 'info'
     });
 
     return NextResponse.json({
@@ -172,13 +225,27 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const session = await getSession(req);
+    if (!session) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (session.user.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Only Administrators can remove staff accounts.' },
+        { status: 403 }
+      );
+    }
+
     await ensureDatabaseInitialized();
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
 
     if (!id) {
+      return NextResponse.json({ success: false, error: 'User ID is required' }, { status: 400 });
+    }
+    if (id === session.user.id) {
       return NextResponse.json(
-        { success: false, error: 'User ID is required' },
+        { success: false, error: 'Cannot delete your own active account' },
         { status: 400 }
       );
     }
@@ -204,6 +271,17 @@ export async function DELETE(req: NextRequest) {
     }
 
     await prisma.user.delete({ where: { id } });
+
+    await recordAuditLog({
+      action: 'USER_DELETED',
+      actorId: session.user.id,
+      actorName: session.user.name,
+      actorRole: session.user.role,
+      targetId: id,
+      details: `Removed staff user ${user.name} (${user.role}).`,
+      severity: 'critical'
+    });
+
     return NextResponse.json({ success: true, deletedId: id });
   } catch (error: any) {
     console.error('Error deleting user:', error);

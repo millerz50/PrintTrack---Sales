@@ -2,11 +2,16 @@
 'use server';
 
 import { prisma } from '@/lib/prisma';
+import { recordAuditLog, requireSession } from '@/lib/auth';
 import { CompanyInfo } from '@/services/storage';
 import { revalidatePath } from 'next/cache';
 
-export async function updateCompanyAction(company: CompanyInfo): Promise<{ success: boolean; data?: CompanyInfo; error?: string }> {
+export async function updateCompanyAction(
+  company: CompanyInfo
+): Promise<{ success: boolean; data?: CompanyInfo; error?: string }> {
   try {
+    const session = await requireSession(['admin']);
+
     const updated = await prisma.company.upsert({
       where: { id: 'default' },
       update: {
@@ -32,7 +37,17 @@ export async function updateCompanyAction(company: CompanyInfo): Promise<{ succe
       }
     });
 
+    await recordAuditLog({
+      action: 'COMPANY_SETTINGS_UPDATED',
+      actorId: session.user.id,
+      actorName: session.user.name,
+      actorRole: session.user.role,
+      details: `Updated business configuration (${updated.name}, currency ${updated.currency}).`,
+      severity: 'warning'
+    });
+
     revalidatePath('/');
+    revalidatePath('/pos');
     return {
       success: true,
       data: {

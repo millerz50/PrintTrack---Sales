@@ -5,29 +5,29 @@ export const INITIAL_USERS: User[] = [
     id: 'usr_admin',
     name: 'Sarah (Admin)',
     role: 'admin',
-    pin: '1234',
-    avatar: '👑'
+    avatar: '👑',
+    active: true
   },
   {
     id: 'usr_manager',
     name: 'Michael (Operations Manager)',
     role: 'manager',
-    pin: '2222',
-    avatar: '💼'
+    avatar: '💼',
+    active: false
   },
   {
     id: 'usr_teller1',
     name: 'David (Teller / Front Desk)',
     role: 'teller',
-    pin: '0000',
-    avatar: '🧑‍💼'
+    avatar: '🧑‍💼',
+    active: false
   },
   {
     id: 'usr_teller2',
     name: 'Grace (Workshop Operator)',
     role: 'teller',
-    pin: '1111',
-    avatar: '👩‍🎨'
+    avatar: '👩‍🎨',
+    active: false
   }
 ];
 

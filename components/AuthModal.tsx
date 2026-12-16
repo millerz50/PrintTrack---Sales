@@ -1,22 +1,28 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Shield,
   UserCheck,
   KeyRound,
   X,
-  Check,
   Lock,
   Users,
   UserPlus,
   Edit3,
   Trash2,
-  Database,
   CheckCircle2,
   AlertCircle,
-  ShieldCheck
+  ShieldCheck,
+  AlertTriangle
 } from 'lucide-react';
 import { User, UserRole } from '../types';
 import { storage } from '../services/storage';
+import { loginStaffAction } from '@/app/actions/auth';
+import {
+  getUsersAction,
+  createUserAction,
+  updateUserAction,
+  deleteUserAction
+} from '@/app/actions/users';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -33,17 +39,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   activeUser,
   onUserChanged
 }) => {
-  if (!isOpen) return null;
-
   const [activeTab, setActiveTab] = useState<'signin' | 'manage'>('signin');
-  const [users, setUsers] = useState<User[]>(storage.getUsers());
-  const [selectedUser, setSelectedUser] = useState<User>(activeUser || storage.getUsers()[0]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [selectedUser, setSelectedUser] = useState<User>(activeUser);
   const [pinInput, setPinInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // CRUD State
   const [isEditing, setIsEditing] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [formName, setFormName] = useState('');
@@ -52,16 +55,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [formAvatar, setFormAvatar] = useState('🧑‍💼');
   const [formEmail, setFormEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<User | null>(null);
 
-  const reloadUsers = () => {
-    const updated = storage.getUsers();
-    setUsers(updated);
-    const found = updated.find(u => u.id === selectedUser?.id);
-    if (found) setSelectedUser(found);
-    else if (updated.length > 0) setSelectedUser(updated[0]);
-  };
+  const reloadUsers = useCallback(async () => {
+    try {
+      const res = await getUsersAction();
+      if (res.success && res.users) {
+        setUsers(res.users);
+        storage.hydrateFromDatabase({ users: res.users });
+        const found = res.users.find(u => u.id === selectedUser?.id && u.active !== false);
+        if (found) setSelectedUser(found);
+        else {
+          const firstActive = res.users.find(u => u.active !== false) || res.users[0];
+          if (firstActive) setSelectedUser(firstActive);
+        }
+      }
+    } catch {
+      const cached = storage.getUsers();
+      setUsers(cached);
+    }
+  }, [selectedUser?.id]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setErrorMsg('');
+      setSuccessMsg('');
+      setPinInput('');
+      setConfirmDeleteUser(null);
+      reloadUsers();
+    }
+  }, [isOpen, reloadUsers]);
+
+  if (!isOpen) return null;
 
   const handleSelectUser = (user: User) => {
+    if (user.active === false) return;
     setSelectedUser(user);
     setPinInput('');
     setErrorMsg('');
@@ -73,22 +101,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg('');
 
     if (!pinInput.trim()) {
-      setErrorMsg('Please enter your 4-digit PIN code.');
+      setErrorMsg('Please enter your security PIN.');
       return;
     }
 
     setIsLoading(true);
     try {
-      const verified = await storage.authenticateUser(selectedUser.id, pinInput.trim());
-      if (verified) {
-        storage.setActiveUser(verified);
-        onUserChanged(verified);
+      const res = await loginStaffAction(selectedUser.id, pinInput.trim());
+      if (res.success && res.user) {
+        storage.setActiveUser(res.user);
+        onUserChanged(res.user);
         onClose();
       } else {
-        setErrorMsg('Incorrect PIN. Authentication failed.');
+        setErrorMsg(res.error || 'Incorrect PIN. Authentication failed.');
       }
-    } catch {
-      setErrorMsg('Authentication error. Please try again.');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Authentication error. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -112,7 +140,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setFormRole(user.role);
     setFormPin('');
     setFormAvatar(user.avatar || '👤');
-    setFormEmail((user as any).email || '');
+    setFormEmail(user.email || '');
     setIsEditing(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -131,13 +159,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    if (!editingUserId && (!formPin.trim() || formPin.trim().length < 4)) {
-      setErrorMsg('Security PIN must be at least 4 digits.');
+    if (!editingUserId && !/^\d{4,8}$/.test(formPin.trim())) {
+      setErrorMsg('Security PIN must be 4 to 8 numeric digits.');
       return;
     }
 
-    if (editingUserId && formPin.trim() && formPin.trim().length < 4) {
-      setErrorMsg('PIN must be at least 4 digits if changing.');
+    if (editingUserId && formPin.trim() && !/^\d{4,8}$/.test(formPin.trim())) {
+      setErrorMsg('PIN must be 4 to 8 numeric digits if changing.');
       return;
     }
 
@@ -146,90 +174,88 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     try {
       if (editingUserId) {
-        // Update user
-        const updated = await storage.updateUser({
-          id: editingUserId,
+        const res = await updateUserAction(editingUserId, {
           name: formName.trim(),
           role: formRole,
           ...(formPin.trim() ? { pin: formPin.trim() } : {}),
           avatar: formAvatar,
-          ...((formEmail.trim() ? { email: formEmail.trim() } : {}) as any)
+          email: formEmail.trim() || undefined
         });
-        if (activeUser?.id === editingUserId) {
-          onUserChanged(updated);
+        if (!res.success || !res.user) {
+          setErrorMsg(res.error || 'Failed to update staff user.');
+          return;
         }
-        setSuccessMsg(`Staff user "${updated.name}" updated successfully.`);
+        if (activeUser?.id === editingUserId) {
+          onUserChanged(res.user);
+        }
+        setSuccessMsg(`Staff user "${res.user.name}" updated.`);
       } else {
-        // Create user
-        const created = await storage.createUser({
+        const res = await createUserAction({
           name: formName.trim(),
           role: formRole,
           pin: formPin.trim(),
           avatar: formAvatar,
           email: formEmail.trim() || undefined
         });
-        setSuccessMsg(`New staff user "${created.name}" created successfully.`);
+        if (!res.success || !res.user) {
+          setErrorMsg(res.error || 'Failed to create staff user.');
+          return;
+        }
+        setSuccessMsg(`Staff user "${res.user.name}" created.`);
       }
       setIsEditing(false);
       setEditingUserId(null);
-      reloadUsers();
+      await reloadUsers();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Operation failed.');
+      setErrorMsg(err?.message || 'Operation failed.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleDeleteUser = async (user: User) => {
-    if (user.role === 'admin') {
-      const admins = users.filter(u => u.role === 'admin');
-      if (admins.length <= 1) {
-        setErrorMsg('Cannot delete the sole Administrator account.');
-        return;
-      }
-    }
-
-    if (!window.confirm(`Are you sure you want to deactivate staff account "${user.name}"?`)) {
-      return;
-    }
-
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteUser) return;
     try {
-      await storage.deleteUser(user.id);
-      setSuccessMsg(`Staff account "${user.name}" deactivated.`);
-      reloadUsers();
+      const res = await deleteUserAction(confirmDeleteUser.id);
+      if (!res.success) {
+        setErrorMsg(res.error || 'Failed to remove staff account.');
+      } else {
+        setSuccessMsg(`Removed staff account "${confirmDeleteUser.name}".`);
+      }
+      setConfirmDeleteUser(null);
+      await reloadUsers();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to delete user.');
+      setErrorMsg(err?.message || 'Failed to remove user.');
     }
   };
 
   return (
     <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-150 my-8">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 my-8 text-slate-900 dark:text-white">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center space-x-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#0C2D64] text-white flex items-center justify-center">
               <Users className="w-4 h-4 text-emerald-400" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                Staff Authentication &amp; Terminal Switch
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base">
+                Staff Authentication &amp; Operator Switch
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Authorized Workshop Access &bull; Encrypted Sessions
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Server-Verified Terminal Sessions
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg transition"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1.5 rounded-lg transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Top Switcher Tabs */}
-        <div className="flex items-center space-x-2 mt-4 p-1 bg-slate-100 rounded-xl">
+        <div className="flex items-center space-x-2 mt-4 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
           <button
             type="button"
             onClick={() => {
@@ -238,10 +264,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setErrorMsg('');
               setSuccessMsg('');
             }}
-            className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 ${
+            className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer ${
               activeTab === 'signin'
-                ? 'bg-[#0C2D64] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#0C2D64] dark:bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Lock className="w-3.5 h-3.5" />
@@ -256,10 +282,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setErrorMsg('');
                 setSuccessMsg('');
               }}
-              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 ${
+              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer ${
                 activeTab === 'manage'
-                  ? 'bg-[#0C2D64] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0C2D64] dark:bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -268,96 +294,127 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
         </div>
 
-        {/* Notification alerts */}
         {successMsg && (
-          <div className="mt-3 p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center space-x-2 text-xs text-emerald-800 animate-in fade-in">
+          <div className="mt-3 p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center space-x-2 text-xs text-emerald-800 dark:text-emerald-300">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{successMsg}</span>
           </div>
         )}
         {errorMsg && (
-          <div className="mt-3 p-2.5 bg-rose-50 border border-rose-200 rounded-xl flex items-center space-x-2 text-xs text-rose-800 animate-in fade-in">
+          <div className="mt-3 p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center space-x-2 text-xs text-rose-800 dark:text-rose-300">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {/* TAB 1: SIGN IN / SWITCH USER */}
+        {confirmDeleteUser && (
+          <div className="mt-3 p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-xl flex items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-1.5 font-semibold text-rose-800 dark:text-rose-200">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              Remove {confirmDeleteUser.name}?
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteUser(null)}
+                className="px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold cursor-pointer"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'signin' && (
           <div className="mt-4 space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-2">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">
                 Select Staff Account:
               </label>
               <div className="grid grid-cols-1 gap-2 max-h-56 overflow-y-auto pr-1">
                 {users.map(user => {
                   const isCurrent = user.id === activeUser?.id;
                   const isSelected = user.id === selectedUser?.id;
+                  const isInactive = user.active === false;
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={user.id}
+                      disabled={isInactive}
                       onClick={() => handleSelectUser(user)}
-                      className={`p-3 rounded-xl border transition cursor-pointer flex items-center justify-between ${
-                        isSelected
-                          ? 'border-[#0C2D64] bg-blue-50/70 shadow-xs ring-1 ring-[#0C2D64]/20'
-                          : 'border-slate-200 hover:border-slate-300 bg-white'
+                      className={`p-3 rounded-xl border text-left transition flex items-center justify-between ${
+                        isInactive
+                          ? 'opacity-50 cursor-not-allowed border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900'
+                          : isSelected
+                          ? 'border-[#0C2D64] bg-blue-50/70 dark:border-indigo-500 dark:bg-indigo-950/30 cursor-pointer'
+                          : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white dark:bg-slate-900 cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center space-x-3">
                         <span className="text-2xl">{user.avatar || '👤'}</span>
                         <div>
                           <div className="flex items-center space-x-2">
-                            <span className="font-bold text-xs sm:text-sm text-slate-900">
+                            <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
                               {user.name}
                             </span>
                             {isCurrent && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
                                 Active Now
                               </span>
                             )}
+                            {isInactive && (
+                              <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                Pending / Suspended
+                              </span>
+                            )}
                           </div>
-                          <span className="text-[11px] text-slate-500 capitalize flex items-center gap-1 mt-0.5">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 capitalize flex items-center gap-1 mt-0.5">
                             {user.role === 'admin' ? (
                               <Shield className="w-3 h-3 text-amber-500 inline" />
                             ) : (
                               <UserCheck className="w-3 h-3 text-blue-500 inline" />
                             )}
-                            Role: {user.role} ({user.role === 'admin' ? 'Full Admin Access' : 'POS Sales & Workshop Register'})
+                            {user.role}
                           </span>
                         </div>
                       </div>
 
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          PIN Protected
-                        </span>
-                      </div>
-                    </div>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        PIN Protected
+                      </span>
+                    </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* PIN Entry Form */}
-            <form onSubmit={handleLogin} className="pt-3 border-t border-slate-100 space-y-3">
+            <form onSubmit={handleLogin} className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Enter PIN for {selectedUser?.name}:
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="password"
-                    maxLength={6}
+                    inputMode="numeric"
+                    maxLength={8}
                     autoFocus
                     value={pinInput}
                     onChange={e => {
-                      setPinInput(e.target.value);
+                      setPinInput(e.target.value.replace(/[^0-9]/g, ''));
                       setErrorMsg('');
                     }}
-                    placeholder="Enter 4-digit PIN"
-                    className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none tracking-widest font-mono"
+                    placeholder="Enter security PIN"
+                    className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none tracking-widest font-mono"
                   />
                 </div>
               </div>
@@ -366,14 +423,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+                  className="px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isLoading || !pinInput.trim()}
-                  className="px-4 py-2 bg-[#0C2D64] hover:bg-[#081e44] disabled:opacity-50 text-white text-xs font-bold rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 bg-[#0C2D64] hover:bg-[#081e44] dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>{isLoading ? 'Verifying...' : 'Verify & Switch'}</span>
@@ -383,23 +440,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {/* TAB 2: MANAGE STAFF USERS (CRUD) */}
         {activeTab === 'manage' && activeUser?.role === 'admin' && (
           <div className="mt-4 space-y-4">
             {!isEditing ? (
               <>
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-1.5 text-xs text-slate-500">
+                  <div className="flex items-center space-x-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Registered Staff Accounts ({users.length})</span>
+                    <span className="tabular-nums">Registered Staff Accounts ({users.length})</span>
                   </div>
                   <button
                     type="button"
                     onClick={startCreateUser}
-                    className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#388E3C] hover:bg-[#2e7d32] text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
+                    className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#388E3C] hover:bg-[#2e7d32] text-white text-xs font-bold rounded-lg transition cursor-pointer"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
-                    <span>Add New Staff User</span>
+                    <span>Add Staff</span>
                   </button>
                 </div>
 
@@ -407,35 +463,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   {users.map(user => (
                     <div
                       key={user.id}
-                      className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between hover:bg-slate-100/70 transition"
+                      className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-xl flex items-center justify-between"
                     >
                       <div className="flex items-center space-x-3">
                         <span className="text-2xl">{user.avatar || '👤'}</span>
                         <div>
                           <div className="flex items-center space-x-2">
-                            <span className="font-bold text-xs sm:text-sm text-slate-900">
+                            <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
                               {user.name}
                             </span>
-                            <span
-                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded capitalize ${
-                                user.role === 'admin'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : user.role === 'manager'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-blue-100 text-blue-800'
-                              }`}
-                            >
+                            <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
                               {user.role}
                             </span>
-                            {user.id === activeUser?.id && (
-                              <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
-                                Current
-                              </span>
-                            )}
                           </div>
-                          <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex items-center space-x-2">
-                            <span>PIN Protected</span>
-                            {(user as any).email && <span>&bull; {(user as any).email}</span>}
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                            <span>{user.active === false ? 'Pending Approval' : 'Active'}</span>
+                            {user.email && <span> &bull; {user.email}</span>}
                           </div>
                         </div>
                       </div>
@@ -444,7 +487,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         <button
                           type="button"
                           onClick={() => startEditUser(user)}
-                          className="p-1.5 text-slate-500 hover:text-[#0C2D64] hover:bg-white rounded-lg transition"
+                          className="p-1.5 text-slate-500 hover:text-[#0C2D64] dark:hover:text-white rounded-lg transition cursor-pointer"
                           title="Edit staff details"
                         >
                           <Edit3 className="w-4 h-4" />
@@ -452,9 +495,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         {user.id !== activeUser?.id && (
                           <button
                             type="button"
-                            onClick={() => handleDeleteUser(user)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition"
-                            title="Deactivate staff user"
+                            onClick={() => setConfirmDeleteUser(user)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition cursor-pointer"
+                            title="Remove staff user"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -465,15 +508,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               </>
             ) : (
-              /* Create / Edit Form */
-              <form onSubmit={handleSaveUser} className="space-y-3.5 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <h4 className="font-bold text-slate-900 text-xs sm:text-sm flex items-center space-x-1.5">
+              <form onSubmit={handleSaveUser} className="space-y-3.5 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                <h4 className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm flex items-center space-x-1.5">
                   <UserPlus className="w-4 h-4 text-emerald-600" />
-                  <span>{editingUserId ? `Edit Staff Member` : 'Register New Staff Member'}</span>
+                  <span>{editingUserId ? 'Edit Staff Member' : 'Register New Staff Member'}</span>
                 </h4>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Staff Full Name:
                   </label>
                   <input
@@ -482,19 +524,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     value={formName}
                     onChange={e => setFormName(e.target.value)}
                     placeholder="e.g. Tendai Moyo"
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none"
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Assigned Role:
                     </label>
                     <select
                       value={formRole}
                       onChange={e => setFormRole(e.target.value as UserRole)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none"
                     >
                       <option value="teller">Teller / Counter Desk</option>
                       <option value="manager">Operations Manager</option>
@@ -503,48 +545,48 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {editingUserId ? 'Reset PIN (Leave blank to keep):' : '4-Digit Security PIN:'}
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      {editingUserId ? 'Reset PIN (Optional):' : '4–8 Digit PIN:'}
                     </label>
                     <input
                       type="password"
-                      maxLength={6}
+                      inputMode="numeric"
+                      maxLength={8}
                       value={formPin}
-                      onChange={e => setFormPin(e.target.value)}
+                      onChange={e => setFormPin(e.target.value.replace(/[^0-9]/g, ''))}
                       placeholder={editingUserId ? 'Keep existing' : 'e.g. 5432'}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none font-mono"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none font-mono"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Work Email / ID (Optional):
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Work Email (Optional):
                   </label>
                   <input
                     type="email"
                     value={formEmail}
                     onChange={e => setFormEmail(e.target.value)}
-                    placeholder="tendai@magensolutions.com"
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none"
+                    placeholder="tendai@mibs.co.zw"
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-[#0C2D64] focus:outline-none"
                   />
                 </div>
 
-                {/* Avatar selection */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Profile Avatar Badge:
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Avatar Icon:
                   </label>
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center space-x-2 flex-wrap">
                     {AVATAR_OPTIONS.map(av => (
                       <button
                         key={av}
                         type="button"
                         onClick={() => setFormAvatar(av)}
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center text-lg border transition ${
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center text-base border transition cursor-pointer ${
                           formAvatar === av
-                            ? 'bg-[#0C2D64] text-white border-[#0C2D64] shadow-xs'
-                            : 'bg-white border-slate-200 hover:bg-slate-100'
+                            ? 'bg-[#0C2D64] text-white border-[#0C2D64]'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                         }`}
                       >
                         {av}
@@ -553,18 +595,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200">
+                <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={cancelEdit}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200 rounded-lg transition"
+                    className="px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="px-4 py-1.5 bg-[#0C2D64] hover:bg-[#081e44] text-white text-xs font-bold rounded-lg shadow-sm transition"
+                    className="px-4 py-1.5 bg-[#0C2D64] hover:bg-[#081e44] dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition cursor-pointer disabled:opacity-50"
                   >
                     {isSubmitting ? 'Saving...' : editingUserId ? 'Save Changes' : 'Create User'}
                   </button>

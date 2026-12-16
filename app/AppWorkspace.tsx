@@ -26,6 +26,7 @@ import { MarketingCampaigns } from '@/components/marketing/MarketingCampaigns';
 import { ClientLeadsCRM } from '@/components/marketing/ClientLeadsCRM';
 import { AiMarketingHub } from '@/components/marketing/AiMarketingHub';
 import { ActorsManager } from '@/components/ActorsManager';
+import { AuditLogView } from '@/components/AuditLogView';
 
 export interface AppWorkspaceProps {
   activeTab: AppTab;
@@ -182,6 +183,10 @@ export function AppWorkspace({
           company={company}
           activeUser={activeUser}
         />
+      )}
+
+      {activeTab === 'audit' && (
+        <AuditLogView activeUser={activeUser} />
       )}
     </>
   );

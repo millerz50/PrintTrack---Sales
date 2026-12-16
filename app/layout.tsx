@@ -1,12 +1,34 @@
-
 import React from 'react';
 import type { Metadata, Viewport } from 'next';
+import { Plus_Jakarta_Sans, DM_Sans, JetBrains_Mono } from 'next/font/google';
+import { getSiteUrl } from '@/lib/siteUrl';
 import './globals.css';
 
-const siteUrl = 'https://www.mibs.co.zw';
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['500', '600', '700', '800'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
+
+const dmSans = DM_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-dm-sans',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-jetbrains',
+  display: 'swap',
+});
+
+const siteUrl = getSiteUrl();
 
 export const viewport: Viewport = {
-  themeColor: '#0f172a',
+  themeColor: '#0A2240',
   width: 'device-width',
   initialScale: 1,
 };
@@ -86,6 +108,14 @@ export const metadata: Metadata = {
     title: 'PrintTrack - Sales & Inventory Tracker',
     description:
       'Commercial print & media services showcase, client cotation request builder, and teller POS terminal for Magen Integrated Business Solutions (MIBS) in Mount Darwin with live SQLite database persistence.',
+    images: [
+      {
+        url: '/images/hero-print-studio.jpg',
+        width: 1200,
+        height: 750,
+        alt: 'Magen Integrated Business Solutions commercial print workshop in Mount Darwin',
+      },
+    ],
   },
 
   twitter: {
@@ -93,6 +123,7 @@ export const metadata: Metadata = {
     title: 'PrintTrack - Sales & Inventory Tracker',
     description:
       'Commercial print & media services showcase, client cotation request builder, and teller POS terminal for Magen Integrated Business Solutions (MIBS) in Mount Darwin with live SQLite database persistence.',
+    images: ['/images/hero-print-studio.jpg'],
   },
 
   other: {
@@ -112,7 +143,7 @@ const structuredData = {
 
   '@id': `${siteUrl}/#business`,
 
-  name: 'Magen Integrated Services',
+  name: 'Magen Integrated Business Solutions (MIBS)',
 
   alternateName: [
     'Magen Media Hub',
@@ -120,21 +151,39 @@ const structuredData = {
   ],
 
   description:
-    'Magen Integrated Services provides commercial printing, digital media, graphic design, branding and print solutions in Mount Darwin, Zimbabwe.',
+    'Magen Integrated Business Solutions (MIBS) provides commercial printing, DTF apparel, graphic design, book binding, and environmental consultancy printing in Mount Darwin, Zimbabwe.',
 
   url: siteUrl,
+  image: `${siteUrl}/images/hero-print-studio.jpg`,
 
   email: 'magenmediahub@gmail.com',
 
   telephone: '+263777923262',
 
+  priceRange: '$',
+
   address: {
     '@type': 'PostalAddress',
-    streetAddress: 'Chiramba Complex',
+    streetAddress: 'Stand 448, Chiramba Complex',
     addressLocality: 'Mount Darwin',
     addressRegion: 'Mashonaland Central',
     addressCountry: 'ZW',
   },
+
+  openingHoursSpecification: [
+    {
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+      opens: '07:30',
+      closes: '17:30',
+    },
+    {
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Saturday'],
+      opens: '08:00',
+      closes: '14:00',
+    },
+  ],
 
   areaServed: [
     {
@@ -149,16 +198,15 @@ const structuredData = {
 
   knowsAbout: [
     'Commercial Printing',
-    'Digital Printing',
+    'DTF T-Shirt Printing',
+    'School Curriculum Binding',
     'Graphic Design',
     'Digital Media',
     'Branding',
-    'Marketing Materials',
     'Business Cards',
     'Flyers',
     'Posters',
-    'Brochures',
-    'Print Media',
+    'Environmental Consultancy Documentation',
   ],
 
   sameAs: [],
@@ -173,7 +221,7 @@ const structuredData = {
         'https://schema.org/MobileWebPlatform',
       ],
     },
-    name: 'Contact Magen Integrated Services on WhatsApp',
+    name: 'Contact Magen Integrated Business Solutions on WhatsApp',
   },
 };
 
@@ -183,8 +231,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en-ZW">
-      <body className="antialiased bg-slate-950 text-slate-100 min-h-screen">
+    <html
+      lang="en-ZW"
+      className={`${plusJakarta.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="antialiased bg-[#F8FAFC] text-[#0F172A] dark:bg-slate-950 dark:text-slate-100 min-h-screen">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -196,4 +248,3 @@ export default function RootLayout({
     </html>
   );
 }
-

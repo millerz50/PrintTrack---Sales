@@ -11,7 +11,7 @@ function setupDatabaseUrl(): string {
   const cwd = process.cwd();
   const prismaDir = path.resolve(cwd, 'prisma');
   const sourceDbPath = path.resolve(prismaDir, 'dev.db');
-  const writableDbPath = '/tmp/mibs_dev.db';
+  const writableDbPath = '/tmp/mibs_pos_v2.db';
 
   try {
     // If writableDbPath doesn't exist yet, copy from existing sourceDbPath

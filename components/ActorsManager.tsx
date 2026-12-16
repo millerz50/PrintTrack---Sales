@@ -1,27 +1,21 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Users,
   ShieldCheck,
   UserPlus,
-  KeyRound,
   Trash2,
   Edit2,
-  CheckCircle2,
-  AlertCircle,
-  Eye,
-  EyeOff,
-  UserCheck,
-  Briefcase,
   Shield,
-  HelpCircle,
-  Lock,
   RefreshCw,
-  Search
+  Search,
+  AlertTriangle,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import { User, UserRole } from '@/types';
-import { storage, CompanyInfo } from '@/services/storage';
+import { CompanyInfo, storage } from '@/services/storage';
 import {
   createUserAction,
   updateUserAction,
@@ -39,7 +33,6 @@ interface ActorsManagerProps {
 const AVATAR_OPTIONS = ['👑', '💼', '🧑‍💼', '👩‍🎨', '👨‍💻', '⚡', '📊', '🛠️'];
 
 export function ActorsManager({
-  company,
   activeUser,
   onUserChanged
 }: ActorsManagerProps) {
@@ -49,11 +42,13 @@ export function ActorsManager({
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
   const [showPermissionsMatrix, setShowPermissionsMatrix] = useState(false);
 
-  // Modals state
+  const [bannerError, setBannerError] = useState('');
+  const [bannerSuccess, setBannerSuccess] = useState('');
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<User | null>(null);
+
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
 
-  // Form states for Add/Edit
   const [formName, setFormName] = useState('');
   const [formRole, setFormRole] = useState<UserRole>('teller');
   const [formPin, setFormPin] = useState('');
@@ -63,40 +58,29 @@ export function ActorsManager({
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Revealed PIN map: userId -> boolean
-  const [revealedPins, setRevealedPins] = useState<Record<string, boolean>>({});
-
   const isAdmin = activeUser.role === 'admin';
   const isManager = activeUser.role === 'manager';
 
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     setIsLoading(true);
-    // 1. Load from local cache immediately
-    const local = storage.getUsers();
-    if (local && local.length > 0) {
-      setUsers(local);
-    }
-
-    // 2. Refresh from server action (SSR/Database)
     try {
       const res = await getUsersAction();
       if (res.success && res.users) {
         setUsers(res.users);
+        storage.hydrateFromDatabase({ users: res.users });
+      } else if (res.error) {
+        setBannerError(res.error);
       }
-    } catch (err) {
-      console.warn('[ActorsManager] Server load warning, using local cache:', err);
+    } catch (err: any) {
+      setBannerError(err?.message || 'Failed to load staff roster.');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadUsers();
-    const unsub = storage.subscribe(() => {
-      setUsers(storage.getUsers());
-    });
-    return unsub;
-  }, []);
+  }, [loadUsers]);
 
   const openAddModal = () => {
     setFormName('');
@@ -120,21 +104,17 @@ export function ActorsManager({
     setFormError('');
   };
 
-  const togglePinReveal = (userId: string) => {
-    setRevealedPins(prev => ({
-      ...prev,
-      [userId]: !prev[userId]
-    }));
-  };
-
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBannerError('');
+    setBannerSuccess('');
+
     if (!formName.trim()) {
-      setFormError('Staff name is required');
+      setFormError('Staff name is required.');
       return;
     }
-    if (!formPin.trim() || formPin.trim().length < 4) {
-      setFormError('PIN must be at least 4 digits');
+    if (!/^\d{4,8}$/.test(formPin.trim())) {
+      setFormError('Security PIN must be 4 to 8 numeric digits.');
       return;
     }
 
@@ -142,7 +122,6 @@ export function ActorsManager({
     setFormError('');
 
     try {
-      // 1. Server action
       const serverRes = await createUserAction({
         name: formName.trim(),
         role: formRole,
@@ -151,29 +130,16 @@ export function ActorsManager({
         avatar: formAvatar
       });
 
-      // 2. Storage local sync
-      const newUser: User = serverRes.user || {
-        id: `usr_${Date.now()}`,
-        name: formName.trim(),
-        role: formRole,
-        pin: formPin.trim(),
-        email: formEmail.trim() || undefined,
-        avatar: formAvatar,
-        active: true
-      };
-
-      await storage.createUser({
-        name: newUser.name,
-        role: newUser.role,
-        pin: newUser.pin,
-        email: newUser.email,
-        avatar: newUser.avatar
-      });
+      if (!serverRes.success || !serverRes.user) {
+        setFormError(serverRes.error || 'Failed to create staff member.');
+        return;
+      }
 
       setIsAddModalOpen(false);
+      setBannerSuccess(`Created account for ${serverRes.user.name}.`);
       await loadUsers();
     } catch (err: any) {
-      setFormError(err.message || 'Failed to create staff member');
+      setFormError(err?.message || 'Failed to create staff member.');
     } finally {
       setIsSubmitting(false);
     }
@@ -182,12 +148,15 @@ export function ActorsManager({
   const handleUpdateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
+    setBannerError('');
+    setBannerSuccess('');
+
     if (!formName.trim()) {
-      setFormError('Staff name is required');
+      setFormError('Staff name is required.');
       return;
     }
-    if (formPin.trim() && formPin.trim().length < 4) {
-      setFormError('New PIN must be at least 4 digits');
+    if (formPin.trim() && !/^\d{4,8}$/.test(formPin.trim())) {
+      setFormError('New PIN must be 4 to 8 numeric digits.');
       return;
     }
 
@@ -195,79 +164,71 @@ export function ActorsManager({
     setFormError('');
 
     try {
-      const updatedUser: User = {
-        id: editingUser.id,
+      const serverRes = await updateUserAction(editingUser.id, {
         name: formName.trim(),
         role: formRole,
         ...(formPin.trim() ? { pin: formPin.trim() } : {}),
         email: formEmail.trim() || undefined,
         avatar: formAvatar,
         active: formActive
-      };
-
-      // 1. Server Action
-      const serverRes = await updateUserAction(editingUser.id, {
-        name: updatedUser.name,
-        role: updatedUser.role,
-        ...(formPin.trim() ? { pin: formPin.trim() } : {}),
-        email: updatedUser.email,
-        avatar: updatedUser.avatar,
-        active: updatedUser.active
       });
 
-      if (!serverRes.success) {
-        throw new Error(serverRes.error || 'Server rejected update');
+      if (!serverRes.success || !serverRes.user) {
+        setFormError(serverRes.error || 'Server rejected update.');
+        return;
       }
 
-      // 2. Local Storage update
-      await storage.updateUser(updatedUser);
-
       if (editingUser.id === activeUser.id && onUserChanged) {
-        onUserChanged(updatedUser);
+        onUserChanged(serverRes.user);
       }
 
       setEditingUser(null);
+      setBannerSuccess(`Updated account for ${serverRes.user.name}.`);
       await loadUsers();
     } catch (err: any) {
-      setFormError(err.message || 'Failed to update staff member');
+      setFormError(err?.message || 'Failed to update staff member.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleDeleteUser = async (user: User) => {
-    if (!isAdmin) {
-      alert('Only Administrators can delete staff actors.');
+  const handleGrantAccess = async (user: User) => {
+    setBannerError('');
+    setBannerSuccess('');
+    const res = await grantTellerAccessAction(user.id, true, user.role);
+    if (!res.success) {
+      setBannerError(res.error || 'Failed to approve staff account.');
       return;
     }
+    setBannerSuccess(`Approved POS access for ${user.name}.`);
+    await loadUsers();
+  };
 
-    if (user.role === 'admin') {
-      const adminCount = users.filter(u => u.role === 'admin').length;
-      if (adminCount <= 1) {
-        alert('Action blocked: System must have at least one active Administrator.');
-        return;
-      }
-    }
-
-    if (!confirm(`Are you sure you want to remove ${user.name} (${user.role}) from the POS system?`)) {
-      return;
-    }
-
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteUser) return;
+    setBannerError('');
+    setBannerSuccess('');
     try {
-      await deleteUserAction(user.id);
-      await storage.deleteUser(user.id);
+      const res = await deleteUserAction(confirmDeleteUser.id);
+      if (!res.success) {
+        setBannerError(res.error || 'Failed to delete staff member.');
+      } else {
+        setBannerSuccess(`Removed ${confirmDeleteUser.name} from staff roster.`);
+      }
+      setConfirmDeleteUser(null);
       await loadUsers();
     } catch (err: any) {
-      alert(err.message || 'Failed to delete staff member');
+      setBannerError(err?.message || 'Failed to delete staff member.');
     }
   };
 
-  // Filtered staff list
   const filteredUsers = users.filter(u => {
+    const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
-      u.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.email && u.email.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      u.role.toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      u.name.toLowerCase().includes(q) ||
+      (u.email && u.email.toLowerCase().includes(q)) ||
+      u.role.toLowerCase().includes(q);
 
     const matchesRole = roleFilter === 'all' || u.role === roleFilter;
     return matchesSearch && matchesRole;
@@ -278,30 +239,28 @@ export function ActorsManager({
   const tellerCount = users.filter(u => u.role === 'teller').length;
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner: Header & Actions */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                Staff &amp; Actors Management (Full CRUD)
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Manage roles, 4-digit PIN credentials, active status, and permissions for Mount Darwin tellers &amp; managers.
-              </p>
-            </div>
+    <div className="space-y-5">
+      {/* Header & Actions */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Staff &amp; Role Management
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Manage staff credentials, approval status, and terminal permissions. All PINs are encrypted server-side.
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2.5">
+        <div className="flex items-center flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setShowPermissionsMatrix(!showPermissionsMatrix)}
-            className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Shield className="w-3.5 h-3.5 text-indigo-500" />
             <span>{showPermissionsMatrix ? 'Hide Matrix' : 'Permissions Matrix'}</span>
@@ -311,8 +270,8 @@ export function ActorsManager({
             type="button"
             onClick={loadUsers}
             disabled={isLoading}
-            className="p-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 transition cursor-pointer"
-            title="Refresh from server"
+            className="p-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+            title="Refresh from database"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-indigo-500' : ''}`} />
           </button>
@@ -321,53 +280,96 @@ export function ActorsManager({
             <button
               type="button"
               onClick={openAddModal}
-              className="px-3.5 py-2 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-3.5 py-2 text-xs font-bold rounded-lg bg-[#0C2D64] hover:bg-[#081e44] dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <UserPlus className="w-4 h-4" />
-              <span>Add Staff Actor</span>
+              <span>Add Staff Member</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* KPI Counters */}
+      {bannerError && (
+        <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{bannerError}</span>
+        </div>
+      )}
+
+      {bannerSuccess && (
+        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{bannerSuccess}</span>
+        </div>
+      )}
+
+      {confirmDeleteUser && (
+        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs">
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 mt-0.5 shrink-0" />
+            <div>
+              <p className="font-bold text-rose-900 dark:text-rose-200">
+                Remove {confirmDeleteUser.name} ({confirmDeleteUser.role})?
+              </p>
+              <p className="text-rose-700 dark:text-rose-300 mt-0.5">
+                This permanently removes the account and revokes any active terminal sessions.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteUser(null)}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+            >
+              Confirm Remove
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Role Counters */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Staff</p>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{users.length}</p>
-          <span className="text-[10px] text-emerald-500 font-semibold">Active in Workshop</span>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Staff</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">{users.length}</p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-          <p className="text-[11px] font-bold text-amber-500 uppercase tracking-wider">Administrators</p>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{adminCount}</p>
-          <span className="text-[10px] text-slate-400 font-medium">Full Governance</span>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">Administrators</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">{adminCount}</p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-          <p className="text-[11px] font-bold text-blue-500 uppercase tracking-wider">Managers</p>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{managerCount}</p>
-          <span className="text-[10px] text-slate-400 font-medium">Ops &amp; Approvals</span>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">Managers</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">{managerCount}</p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-          <p className="text-[11px] font-bold text-emerald-500 uppercase tracking-wider">Front Tellers</p>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{tellerCount}</p>
-          <span className="text-[10px] text-slate-400 font-medium">Sales &amp; POS Registers</span>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Front Tellers</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">{tellerCount}</p>
         </div>
       </div>
 
-      {/* Permissions Matrix Drawer (if expanded) */}
+      {/* Permissions Matrix Drawer */}
       {showPermissionsMatrix && (
-        <div className="bg-slate-900 text-white rounded-2xl border border-slate-800 p-5 shadow-lg space-y-4 animate-in fade-in duration-150">
+        <div className="bg-slate-900 text-white rounded-xl border border-slate-800 p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-sm font-bold">Role-Based Access Control (RBAC) Permissions Matrix</h3>
+              <h3 className="text-sm font-bold">Role-Based Access Control (RBAC) Matrix</h3>
             </div>
             <button
+              type="button"
               onClick={() => setShowPermissionsMatrix(false)}
-              className="text-xs text-slate-400 hover:text-white"
+              className="text-xs text-slate-400 hover:text-white cursor-pointer"
             >
               Close
             </button>
@@ -377,60 +379,48 @@ export function ActorsManager({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2 px-3 font-semibold">Capability / Operation</th>
-                  <th className="py-2 px-3 font-bold text-amber-400">👑 Admin</th>
-                  <th className="py-2 px-3 font-bold text-blue-400">💼 Manager</th>
-                  <th className="py-2 px-3 font-bold text-emerald-400">🧑‍💼 Teller</th>
+                  <th className="py-2 px-3 font-semibold">Capability</th>
+                  <th className="py-2 px-3 font-bold text-amber-400">Admin</th>
+                  <th className="py-2 px-3 font-bold text-blue-400">Manager</th>
+                  <th className="py-2 px-3 font-bold text-emerald-400">Teller</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
                 <tr>
                   <td className="py-2 px-3">Sales POS &amp; Thermal Receipts</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
                 </tr>
                 <tr>
-                  <td className="py-2 px-3">Record Daily Workshop Expenses</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
+                  <td className="py-2 px-3">Daily Workshop Expenses</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-emerald-400">Create</td>
                 </tr>
                 <tr>
-                  <td className="py-2 px-3">Quotations: Draft &amp; Issue</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
+                  <td className="py-2 px-3">Quotations Conversion &amp; Status</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-amber-400">Convert Only</td>
                 </tr>
                 <tr>
-                  <td className="py-2 px-3">Quotation Conversion to Sales Receipt</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-amber-400">⚠ Requires Approval</td>
+                  <td className="py-2 px-3">Inventory &amp; Services Catalog</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-slate-500">View Only</td>
                 </tr>
                 <tr>
-                  <td className="py-2 px-3">Inventory Restocking &amp; Adjustments</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-slate-500">✗ View Only</td>
+                  <td className="py-2 px-3">Staff Management &amp; Security Audit</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-blue-400">Tellers + Audit</td>
+                  <td className="py-2 px-3 text-slate-500">Restricted</td>
                 </tr>
                 <tr>
-                  <td className="py-2 px-3">Services Catalog &amp; Pricing Editor</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-slate-500">✗ View Only</td>
-                </tr>
-                <tr>
-                  <td className="py-2 px-3">Staff CRUD &amp; PIN Management</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-blue-400">✓ Tellers Only</td>
-                  <td className="py-2 px-3 text-slate-500">✗ Blocked</td>
-                </tr>
-                <tr>
-                  <td className="py-2 px-3">Company Header, Footer &amp; Tax Settings</td>
-                  <td className="py-2 px-3 text-emerald-400">✓ Full</td>
-                  <td className="py-2 px-3 text-slate-500">✗ Blocked</td>
-                  <td className="py-2 px-3 text-slate-500">✗ Blocked</td>
+                  <td className="py-2 px-3">Company &amp; Tax Configuration</td>
+                  <td className="py-2 px-3 text-emerald-400">Full</td>
+                  <td className="py-2 px-3 text-slate-500">Restricted</td>
+                  <td className="py-2 px-3 text-slate-500">Restricted</td>
                 </tr>
               </tbody>
             </table>
@@ -439,7 +429,7 @@ export function ActorsManager({
       )}
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
         <div className="relative flex-1 w-full">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
@@ -447,7 +437,7 @@ export function ActorsManager({
             placeholder="Search staff by name, email, or role..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
@@ -457,9 +447,9 @@ export function ActorsManager({
               key={rf}
               type="button"
               onClick={() => setRoleFilter(rf)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition capitalize cursor-pointer shrink-0 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition capitalize cursor-pointer shrink-0 ${
                 roleFilter === rf
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800'
               }`}
             >
@@ -469,118 +459,107 @@ export function ActorsManager({
         </div>
       </div>
 
-      {/* Staff Actors Grid */}
+      {/* Staff Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredUsers.map(user => {
           const isMe = user.id === activeUser.id;
-          const isPinVisible = revealedPins[user.id];
+          const canEditThisUser = isAdmin || (isManager && user.role === 'teller');
 
           return (
             <div
               key={user.id}
-              className={`bg-white dark:bg-slate-900 border rounded-2xl p-5 shadow-xs transition hover:shadow-md relative space-y-4 ${
+              className={`bg-white dark:bg-slate-900 border rounded-xl p-5 transition space-y-4 ${
                 user.active === false
-                  ? 'border-slate-300 dark:border-slate-800 opacity-60'
+                  ? 'border-amber-200 dark:border-amber-900/50 bg-amber-50/20 dark:bg-slate-900'
                   : 'border-slate-200 dark:border-slate-800'
               }`}
             >
-              {/* Card Header */}
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-2xl shadow-inner">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-xl shrink-0">
                     {user.avatar || '🧑‍💼'}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                      <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">
                         {user.name}
                       </h4>
                       {isMe && (
-                        <span className="text-[10px] font-bold bg-indigo-500/10 text-indigo-500 border border-indigo-500/30 px-1.5 py-0.2 rounded-md">
-                          You
+                        <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                          (You)
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-slate-400 truncate max-w-[170px]">
-                      {user.email || `${user.id}@magensolutions.com`}
+                    <p className="text-xs text-slate-400 truncate">
+                      {user.email || `${user.id}@mibs.co.zw`}
                     </p>
                   </div>
                 </div>
 
-                {/* Role Badge */}
                 <span
-                  className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg border ${
+                  className={`text-[11px] font-bold uppercase tracking-wider shrink-0 ${
                     user.role === 'admin'
-                      ? 'bg-amber-500/10 text-amber-500 border-amber-500/30'
+                      ? 'text-amber-600 dark:text-amber-400'
                       : user.role === 'manager'
-                      ? 'bg-blue-500/10 text-blue-500 border-blue-500/30'
-                      : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
+                      ? 'text-blue-600 dark:text-blue-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
                   }`}
                 >
                   {user.role}
                 </span>
               </div>
 
-              {/* Status and Credentials */}
-              <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 border border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+              <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-3 border border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                 <div>
-                  <span className="text-[10px] text-slate-400 block font-bold uppercase">Security PIN</span>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="font-mono text-slate-500 text-xs">
-                      •••• (Encrypted)
-                    </span>
-                  </div>
+                  <span className="text-[10px] text-slate-400 block font-semibold uppercase">Security PIN</span>
+                  <span className="font-mono text-slate-500 dark:text-slate-300 text-xs">
+                    scrypt hashed
+                  </span>
                 </div>
 
                 <div className="text-right">
-                  <span className="text-[10px] text-slate-400 block font-bold uppercase">Status</span>
+                  <span className="text-[10px] text-slate-400 block font-semibold uppercase">Status</span>
                   <span
-                    className={`inline-flex items-center gap-1 font-bold text-[11px] ${
-                      user.active !== false ? 'text-emerald-500' : 'text-slate-400'
+                    className={`font-bold text-xs ${
+                      user.active !== false
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
                     }`}
                   >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        user.active !== false ? 'bg-emerald-500' : 'bg-slate-400'
-                      }`}
-                    />
-                    {user.active !== false ? 'Active' : 'Suspended'}
+                    {user.active !== false ? 'Active' : 'Pending Approval'}
                   </span>
                 </div>
               </div>
 
-              {/* Card Actions */}
               {(isAdmin || isManager) && (
-                <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   {isAdmin && user.active === false && (
                     <button
                       type="button"
-                      onClick={async () => {
-                        await grantTellerAccessAction(user.id, true, user.role);
-                        await loadUsers();
-                      }}
-                      className="px-2 py-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition flex items-center gap-1 cursor-pointer shadow-xs"
-                      title="Grant Access & Activate User"
+                      onClick={() => handleGrantAccess(user)}
+                      className="px-2.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition flex items-center gap-1 cursor-pointer"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Grant Access</span>
+                      <span>Approve Access</span>
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(user)}
-                    className="p-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1 cursor-pointer"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                    <span>Edit</span>
-                  </button>
-
-                  {isAdmin && (
+                  {canEditThisUser && (
                     <button
                       type="button"
-                      onClick={() => handleDeleteUser(user)}
-                      className="p-1.5 text-xs font-semibold text-rose-500 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition flex items-center gap-1 cursor-pointer"
+                      onClick={() => openEditModal(user)}
+                      className="px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1 cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+
+                  {isAdmin && !isMe && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteUser(user)}
+                      className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Remove</span>
@@ -594,25 +573,25 @@ export function ActorsManager({
       </div>
 
       {filteredUsers.length === 0 && (
-        <div className="text-center py-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
-          <p className="text-sm font-bold text-slate-600 dark:text-slate-300">No staff members found matching query</p>
-          <p className="text-xs text-slate-400 mt-1">Try clearing the search query or selecting &quot;All&quot; roles.</p>
+        <div className="text-center py-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+          <p className="text-sm font-bold text-slate-600 dark:text-slate-300">No staff members found</p>
+          <p className="text-xs text-slate-400 mt-1">Clear your search filter to view all accounts.</p>
         </div>
       )}
 
       {/* ADD STAFF MODAL */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl space-y-5 text-slate-900 dark:text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4 text-slate-900 dark:text-white">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <UserPlus className="w-5 h-5 text-indigo-500" />
-                <h3 className="font-bold text-base">Add New Staff Actor</h3>
+                <h3 className="font-bold text-base">Add Staff Member</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
               >
                 ✕
               </button>
@@ -626,7 +605,7 @@ export function ActorsManager({
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   Full Name *
                 </label>
                 <input
@@ -635,13 +614,13 @@ export function ActorsManager({
                   value={formName}
                   onChange={e => setFormName(e.target.value)}
                   placeholder="e.g. Tariro Gondo"
-                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                     System Role *
                   </label>
                   <select
@@ -653,56 +632,57 @@ export function ActorsManager({
                       else if (r === 'manager') setFormAvatar('💼');
                       else setFormAvatar('🧑‍💼');
                     }}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                   >
                     <option value="teller">Front Teller</option>
-                    <option value="manager">Operations Manager</option>
+                    {isAdmin && <option value="manager">Operations Manager</option>}
                     {isAdmin && <option value="admin">Administrator</option>}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    4-Digit PIN *
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    4–8 Digit PIN *
                   </label>
                   <input
                     type="password"
-                    maxLength={6}
+                    inputMode="numeric"
+                    maxLength={8}
                     required
                     value={formPin}
                     onChange={e => setFormPin(e.target.value.replace(/[^0-9]/g, ''))}
                     placeholder="e.g. 5678"
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   Email Address (Optional)
                 </label>
                 <input
                   type="email"
                   value={formEmail}
                   onChange={e => setFormEmail(e.target.value)}
-                  placeholder="tariro@magensolutions.com"
-                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                  placeholder="staff@mibs.co.zw"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
-                  Avatar Emoji
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                  Avatar Icon
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {AVATAR_OPTIONS.map(av => (
                     <button
                       key={av}
                       type="button"
                       onClick={() => setFormAvatar(av)}
-                      className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center border transition cursor-pointer ${
+                      className={`w-9 h-9 rounded-lg text-base flex items-center justify-center border transition cursor-pointer ${
                         formAvatar === av
-                          ? 'border-indigo-500 bg-indigo-500/20 scale-105'
+                          ? 'border-indigo-500 bg-indigo-500/15'
                           : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100'
                       }`}
                     >
@@ -716,14 +696,14 @@ export function ActorsManager({
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  className="px-4 py-2 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold rounded-lg bg-[#0C2D64] hover:bg-[#081e44] dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white transition cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? 'Creating...' : 'Create Staff Member'}
                 </button>
@@ -735,8 +715,8 @@ export function ActorsManager({
 
       {/* EDIT STAFF MODAL */}
       {editingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl space-y-5 text-slate-900 dark:text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4 text-slate-900 dark:text-white">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <Edit2 className="w-5 h-5 text-indigo-500" />
@@ -745,7 +725,7 @@ export function ActorsManager({
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
               >
                 ✕
               </button>
@@ -759,7 +739,7 @@ export function ActorsManager({
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   Full Name *
                 </label>
                 <input
@@ -767,66 +747,68 @@ export function ActorsManager({
                   required
                   value={formName}
                   onChange={e => setFormName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                     System Role *
                   </label>
                   <select
                     value={formRole}
+                    disabled={!isAdmin}
                     onChange={e => setFormRole(e.target.value as UserRole)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white disabled:opacity-60"
                   >
                     <option value="teller">Front Teller</option>
-                    <option value="manager">Operations Manager</option>
+                    {isAdmin && <option value="manager">Operations Manager</option>}
                     {isAdmin && <option value="admin">Administrator</option>}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    4-Digit PIN *
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    Rotate PIN (Optional)
                   </label>
                   <input
-                    type="text"
-                    maxLength={6}
-                    required
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={8}
                     value={formPin}
                     onChange={e => setFormPin(e.target.value.replace(/[^0-9]/g, ''))}
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    placeholder="Leave blank to keep"
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   Email Address
                 </label>
                 <input
                   type="email"
                   value={formEmail}
                   onChange={e => setFormEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
-                  Avatar Emoji
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                  Avatar Icon
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {AVATAR_OPTIONS.map(av => (
                     <button
                       key={av}
                       type="button"
                       onClick={() => setFormAvatar(av)}
-                      className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center border transition cursor-pointer ${
+                      className={`w-9 h-9 rounded-lg text-base flex items-center justify-center border transition cursor-pointer ${
                         formAvatar === av
-                          ? 'border-indigo-500 bg-indigo-500/20 scale-105'
+                          ? 'border-indigo-500 bg-indigo-500/15'
                           : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100'
                       }`}
                     >
@@ -836,10 +818,10 @@ export function ActorsManager({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
                 <div>
                   <p className="text-xs font-bold">Account Active Status</p>
-                  <p className="text-[10px] text-slate-400">Suspended accounts cannot log in to POS terminal</p>
+                  <p className="text-[11px] text-slate-400">Suspended accounts cannot log in to POS terminal</p>
                 </div>
                 <input
                   type="checkbox"
@@ -853,14 +835,14 @@ export function ActorsManager({
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  className="px-4 py-2 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold rounded-lg bg-[#0C2D64] hover:bg-[#081e44] dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white transition cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? 'Saving...' : 'Save Changes'}
                 </button>

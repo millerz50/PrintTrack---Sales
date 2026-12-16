@@ -1,18 +1,25 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { subscribeToEvents, RealtimeEvent } from '@/lib/events';
+import { getSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const session = await getSession(req);
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Unauthorized: Staff session required for real-time POS stream.' },
+      { status: 401 }
+    );
+  }
+
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
     start(controller) {
-      // Send initial heartbeat
       const initial = `data: ${JSON.stringify({ type: 'connected', timestamp: new Date().toISOString() })}\n\n`;
       controller.enqueue(encoder.encode(initial));
 
-      // Subscribe to real-time events bus
       const unsubscribe = subscribeToEvents((event: RealtimeEvent) => {
         try {
           const chunk = `data: ${JSON.stringify(event)}\n\n`;
@@ -22,7 +29,6 @@ export async function GET(req: NextRequest) {
         }
       });
 
-      // Keepalive ping every 25 seconds
       const interval = setInterval(() => {
         try {
           controller.enqueue(encoder.encode(`: ping\n\n`));

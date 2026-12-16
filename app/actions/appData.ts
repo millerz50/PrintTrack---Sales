@@ -3,6 +3,7 @@
 
 import { prisma } from '@/lib/prisma';
 import { ensureDatabaseInitialized } from '@/lib/dbInit';
+import { requireSession } from '@/lib/auth';
 import {
   SaleReceipt,
   DailyExpense,
@@ -11,9 +12,10 @@ import {
   ServiceItem,
   Quotation,
   User,
+  UserRole,
   PaymentMethod
 } from '@/types';
-import { CompanyInfo } from '@/services/storage';
+import { CompanyInfo, DEFAULT_COMPANY } from '@/services/storage';
 
 export interface DatabaseState {
   users: User[];
@@ -26,8 +28,137 @@ export interface DatabaseState {
   quotations: Quotation[];
 }
 
-export async function getDatabaseStateAction(): Promise<DatabaseState> {
+export interface PublicShowcaseState {
+  company: CompanyInfo;
+  services: ServiceItem[];
+}
+
+/**
+ * Public SSR state for the marketing showcase (`/`).
+ * Never returns staff credentials, sales receipts, expenses, inventory, or customer leads.
+ */
+export async function getPublicShowcaseStateAction(): Promise<PublicShowcaseState> {
   try {
+    await ensureDatabaseInitialized();
+    const [dbCompany, dbServices] = await Promise.all([
+      prisma.company.findFirst(),
+      prisma.serviceItem.findMany({
+        where: { active: true },
+        orderBy: { name: 'asc' }
+      })
+    ]);
+
+    const company: CompanyInfo = dbCompany
+      ? {
+          name: dbCompany.name,
+          tagline: dbCompany.tagline,
+          phone: dbCompany.phone,
+          email: dbCompany.email,
+          address: dbCompany.address,
+          currency: dbCompany.currency,
+          taxRate: dbCompany.taxRate,
+          receiptFooter: dbCompany.receiptFooter
+        }
+      : DEFAULT_COMPANY;
+
+    const services: ServiceItem[] = dbServices.map(s => ({
+      id: s.id,
+      code: s.code,
+      name: s.name,
+      category: s.category as any,
+      unit: s.unit,
+      price: s.price,
+      active: s.active,
+      inventoryItemId: s.inventoryItemId || undefined,
+      notes: s.notes || undefined
+    }));
+
+    return { company, services };
+  } catch (err) {
+    console.error('[getPublicShowcaseStateAction] Error:', err);
+    return { company: DEFAULT_COMPANY, services: [] };
+  }
+}
+
+export async function getPublicServiceByCodeAction(code: string): Promise<{
+  company: CompanyInfo;
+  service: ServiceItem | null;
+  relatedServices: ServiceItem[];
+}> {
+  try {
+    await ensureDatabaseInitialized();
+    const normalized = decodeURIComponent(code).trim();
+    const [dbCompany, dbService] = await Promise.all([
+      prisma.company.findFirst(),
+      prisma.serviceItem.findFirst({
+        where: {
+          active: true,
+          OR: [
+            { code: { equals: normalized } },
+            { code: { equals: normalized.toUpperCase() } },
+            { id: { equals: normalized } }
+          ]
+        }
+      })
+    ]);
+
+    const company: CompanyInfo = dbCompany
+      ? {
+          name: dbCompany.name,
+          tagline: dbCompany.tagline,
+          phone: dbCompany.phone,
+          email: dbCompany.email,
+          address: dbCompany.address,
+          currency: dbCompany.currency,
+          taxRate: dbCompany.taxRate,
+          receiptFooter: dbCompany.receiptFooter
+        }
+      : DEFAULT_COMPANY;
+
+    if (!dbService) {
+      return { company, service: null, relatedServices: [] };
+    }
+
+    const dbRelated = await prisma.serviceItem.findMany({
+      where: {
+        active: true,
+        category: dbService.category,
+        id: { not: dbService.id }
+      },
+      orderBy: { name: 'asc' },
+      take: 6
+    });
+
+    const mapItem = (s: typeof dbService): ServiceItem => ({
+      id: s.id,
+      code: s.code,
+      name: s.name,
+      category: s.category as any,
+      unit: s.unit,
+      price: s.price,
+      active: s.active,
+      inventoryItemId: s.inventoryItemId || undefined,
+      notes: s.notes || undefined
+    });
+
+    return {
+      company,
+      service: mapItem(dbService),
+      relatedServices: dbRelated.map(mapItem)
+    };
+  } catch (err) {
+    console.error('[getPublicServiceByCodeAction] Error:', err);
+    return { company: DEFAULT_COMPANY, service: null, relatedServices: [] };
+  }
+}
+
+/**
+ * Protected POS workspace state. Requires an authenticated server-verified staff session.
+ * Never returns user PIN hashes.
+ */
+export async function getDatabaseStateAction(): Promise<DatabaseState | null> {
+  try {
+    await requireSession();
     await ensureDatabaseInitialized();
 
     const [
@@ -40,7 +171,17 @@ export async function getDatabaseStateAction(): Promise<DatabaseState> {
       dbServices,
       dbQuotations
     ] = await Promise.all([
-      prisma.user.findMany({ orderBy: { name: 'asc' } }),
+      prisma.user.findMany({
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          email: true,
+          avatar: true,
+          active: true
+        },
+        orderBy: { name: 'asc' }
+      }),
       prisma.company.findFirst(),
       prisma.saleReceipt.findMany({
         include: { items: true },
@@ -68,8 +209,7 @@ export async function getDatabaseStateAction(): Promise<DatabaseState> {
     const users: User[] = dbUsers.map(u => ({
       id: u.id,
       name: u.name,
-      role: (u.role as any),
-      pin: u.pin,
+      role: u.role as UserRole,
       email: u.email || undefined,
       avatar: u.avatar || undefined,
       active: u.active
@@ -108,7 +248,7 @@ export async function getDatabaseStateAction(): Promise<DatabaseState> {
       discount: s.discount,
       tax: s.tax,
       totalAmount: s.totalAmount,
-      paymentMethod: (s.paymentMethod as PaymentMethod),
+      paymentMethod: s.paymentMethod as PaymentMethod,
       tellerId: s.tellerId,
       tellerName: s.tellerName,
       notes: s.notes || undefined,
@@ -122,7 +262,7 @@ export async function getDatabaseStateAction(): Promise<DatabaseState> {
       category: e.category as any,
       description: e.description,
       amount: e.amount,
-      paymentMethod: (e.paymentMethod as PaymentMethod),
+      paymentMethod: e.paymentMethod as PaymentMethod,
       recordedBy: e.recordedBy,
       tellerRole: e.tellerRole as any,
       receiptRef: e.receiptRef || undefined,
@@ -212,7 +352,7 @@ export async function getDatabaseStateAction(): Promise<DatabaseState> {
       quotations
     };
   } catch (err) {
-    console.error('[DatabaseStateAction] Error fetching database state:', err);
-    return null as any;
+    console.warn('[DatabaseStateAction] Access denied or DB error:', err);
+    return null;
   }
 }

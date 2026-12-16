@@ -18,9 +18,10 @@ export type AppTab =
   | 'campaigns'
   | 'clients'
   | 'ai_marketing'
-  | 'actors';
+  | 'actors'
+  | 'audit';
 
-export const POS_TABS: AppTab[] = ['pos', 'reports', 'costs', 'inventory', 'services', 'actors', 'chats'];
+export const POS_TABS: AppTab[] = ['pos', 'reports', 'costs', 'inventory', 'services', 'actors', 'audit', 'chats'];
 export const MARKETING_TABS: AppTab[] = ['quotations', 'campaigns', 'clients', 'ai_marketing', 'analytics'];
 
 export function useAppNavigation() {
@@ -28,7 +29,6 @@ export function useAppNavigation() {
   const [appMode, setAppModeState] = useState<AppMode>('pos');
   const [activeTab, setActiveTabState] = useState<AppTab>('pos');
 
-  // Load saved preference if available
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedMode = localStorage.getItem('magen_app_mode') as AppMode | null;

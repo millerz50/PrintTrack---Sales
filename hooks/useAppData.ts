@@ -17,26 +17,46 @@ import {
   MarketingCampaign
 } from '@/types';
 
-export function useAppData(initialData?: DatabaseState) {
-  const [isMounted, setIsMounted] = useState(false);
+export interface UseAppDataOptions {
+  initialData?: DatabaseState;
+  initialSessionUser?: User | null;
+  initialCompany?: CompanyInfo | null;
+  initialServices?: ServiceItem[];
+  skipProtectedFetch?: boolean;
+}
 
-  const [activeUser, setActiveUser] = useState<User | null>(null);
+export function useAppData(options: UseAppDataOptions = {}) {
+  const {
+    initialData,
+    initialSessionUser = null,
+    initialCompany = null,
+    initialServices = [],
+    skipProtectedFetch = false
+  } = options;
+
+  const [isMounted, setIsMounted] = useState(
+    Boolean(initialData || initialCompany)
+  );
+
+  const [activeUser, setActiveUser] = useState<User | null>(initialSessionUser);
   const [company, setCompany] = useState<CompanyInfo | null>(
-    initialData?.company || null
+    initialData?.company || initialCompany || null
   );
 
   const [sales, setSales] = useState<SaleReceipt[]>(initialData?.sales || []);
   const [expenses, setExpenses] = useState<DailyExpense[]>(initialData?.expenses || []);
   const [inventory, setInventory] = useState<InventoryItem[]>(initialData?.inventory || []);
-  const [stockMovements, setStockMovements] = useState<StockMovement[]>(initialData?.stockMovements || []);
-  const [services, setServices] = useState<ServiceItem[]>(initialData?.services || []);
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>(
+    initialData?.stockMovements || []
+  );
+  const [services, setServices] = useState<ServiceItem[]>(
+    initialData?.services || initialServices || []
+  );
   const [quotations, setQuotations] = useState<Quotation[]>(initialData?.quotations || []);
   const [campaigns, setCampaigns] = useState<MarketingCampaign[]>([]);
 
-  const [previewReceipt, setPreviewReceipt] =
-    useState<SaleReceipt | null>(null);
-  const [previewQuotation, setPreviewQuotation] =
-    useState<Quotation | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<SaleReceipt | null>(null);
+  const [previewQuotation, setPreviewQuotation] = useState<Quotation | null>(null);
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -58,17 +78,10 @@ export function useAppData(initialData?: DatabaseState) {
         if (dbState.stockMovements) setStockMovements(dbState.stockMovements);
         if (dbState.services) setServices(dbState.services);
         if (dbState.quotations) setQuotations(dbState.quotations);
-        if (dbState.users && dbState.users.length > 0) {
-          const current = storage.getActiveUser();
-          if (current) {
-            const matched = dbState.users.find(u => u.id === current.id);
-            if (matched) setActiveUser(matched);
-          }
-        }
         setLastSyncedAt(new Date());
       }
     } catch (err) {
-      console.warn('[useAppData] Server action fetch warning (using local sync fallback):', err);
+      console.warn('[useAppData] Protected DB fetch skipped or failed:', err);
     } finally {
       setIsLoadingDb(false);
     }
@@ -80,27 +93,44 @@ export function useAppData(initialData?: DatabaseState) {
     if (initialData && !initialHydrated.current) {
       storage.hydrateFromDatabase(initialData);
       initialHydrated.current = true;
+    } else if (initialCompany && !initialHydrated.current) {
+      storage.hydrateFromDatabase({
+        company: initialCompany,
+        services: initialServices
+      });
+      initialHydrated.current = true;
+    }
+
+    if (initialSessionUser) {
+      storage.setActiveUser(initialSessionUser);
+      setActiveUser(initialSessionUser);
+    } else if (skipProtectedFetch) {
+      storage.setActiveUser(null);
+      setActiveUser(null);
     }
 
     const load = () => {
-      setActiveUser(storage.getActiveUser());
-      setCompany(storage.getCompanyInfo());
-      setSales(storage.getSales());
-      setExpenses(storage.getExpenses());
-      setInventory(storage.getInventory());
-      setStockMovements(storage.getStockMovements());
-      setServices(storage.getServices());
-      setQuotations(storage.getQuotations());
+      if (storage.getActiveUser() || initialSessionUser) {
+        setSales(storage.getSales());
+        setExpenses(storage.getExpenses());
+        setInventory(storage.getInventory());
+        setStockMovements(storage.getStockMovements());
+        setQuotations(storage.getQuotations());
+      }
+      setCompany(prev => prev || storage.getCompanyInfo());
+      setServices(prev => (prev.length > 0 ? prev : storage.getServices()));
       setCampaigns(storage.getMarketingCampaigns());
     };
 
     load();
-    fetchFreshDatabaseState();
+
+    if (!skipProtectedFetch && initialSessionUser) {
+      fetchFreshDatabaseState();
+    }
 
     const unsubscribe = storage.subscribe(load);
-
     return unsubscribe;
-  }, [fetchFreshDatabaseState, initialData]);
+  }, [fetchFreshDatabaseState, initialData, initialCompany, initialServices, initialSessionUser, skipProtectedFetch]);
 
   return {
     isMounted,

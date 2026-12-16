@@ -15,25 +15,44 @@ export async function ensureDatabaseInitialized() {
   if (isInitialized) return;
 
   try {
-    // 1. Seed Users if missing
-    for (const u of INITIAL_USERS) {
-      try {
-        const existing = await prisma.user.findUnique({ where: { id: u.id } });
-        if (!existing) {
+    // 1. Ensure primary Admin shell exists without hardcoded plaintext PINs
+    // Legacy plaintext PINs from older seeds are neutralized to 'UNCLAIMED' so first-run setup or ADMIN_PASSCODE is required.
+    try {
+      await prisma.user.updateMany({
+        where: {
+          NOT: {
+            OR: [
+              { pin: { startsWith: 'scrypt$' } },
+              { pin: 'UNCLAIMED' }
+            ]
+          }
+        },
+        data: {
+          pin: 'UNCLAIMED'
+        }
+      });
+    } catch {
+      // ignore on fresh tables
+    }
+
+    const userCount = await prisma.user.count();
+    if (userCount === 0) {
+      for (const u of INITIAL_USERS) {
+        try {
           await prisma.user.create({
             data: {
               id: u.id,
               name: u.name,
               role: u.role,
-              pin: u.pin,
+              pin: 'UNCLAIMED',
               avatar: u.avatar || '👤',
               email: `${u.id}@magensolutions.com`,
-              active: true
+              active: u.role === 'admin'
             }
           });
+        } catch {
+          // ignore duplicate
         }
-      } catch (userErr) {
-        // Safe: user might already exist or DB briefly busy
       }
     }
 

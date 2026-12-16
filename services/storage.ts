@@ -197,12 +197,7 @@ class StorageService {
         this.notify();
       });
 
-      // Initial sync on app boot if online
-      setTimeout(() => {
-        if (this.isOnline) {
-          this.syncFromDatabase().catch(console.warn);
-        }
-      }, 500);
+      // Sync is triggered explicitly after server-side session verification
     }
   }
 
@@ -250,25 +245,24 @@ class StorageService {
     this.notify();
   }
 
-  // Users & Auth (CRUD)
+  private sanitizeUserList(list: User[]): User[] {
+    return list.map(({ pin: _pin, ...rest }) => rest);
+  }
+
+  // Users & Auth (Display profiles only - credentials live exclusively on server)
   public getUsers(): User[] {
     const data = safeStorage.getItem(KEYS.USERS);
     if (!data) {
-      safeStorage.setItem(KEYS.USERS, JSON.stringify(INITIAL_USERS));
+      const safeInitial = this.sanitizeUserList(INITIAL_USERS);
+      safeStorage.setItem(KEYS.USERS, JSON.stringify(safeInitial));
       safeStorage.setItem(KEYS.SERVICES, JSON.stringify(INITIAL_SERVICES));
-      return INITIAL_USERS;
+      return safeInitial;
     }
     try {
       const parsed = JSON.parse(data);
-      return parsed.map((u: any) => {
-        const init = INITIAL_USERS.find(iu => iu.id === u.id);
-        return {
-          ...u,
-          pin: u.pin || init?.pin
-        };
-      });
+      return Array.isArray(parsed) ? this.sanitizeUserList(parsed) : this.sanitizeUserList(INITIAL_USERS);
     } catch {
-      return INITIAL_USERS;
+      return this.sanitizeUserList(INITIAL_USERS);
     }
   }
 
@@ -277,57 +271,26 @@ class StorageService {
     pin: string;
     email?: string;
     avatar?: string;
-    autoGrant?: boolean;
   }): Promise<{ success: boolean; user?: User; error?: string }> {
     try {
-      const isGranted = userData.autoGrant !== false;
-      const res = await fetch('/api/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: userData.name.trim(),
-          role: 'teller',
-          pin: userData.pin.trim(),
-          email: userData.email?.trim(),
-          avatar: userData.avatar || '🧑‍💼',
-          active: isGranted
-        })
+      const { requestTellerRegistrationAction } = await import('@/app/actions/auth');
+      const res = await requestTellerRegistrationAction({
+        name: userData.name.trim(),
+        pin: userData.pin.trim(),
+        email: userData.email?.trim(),
+        avatar: userData.avatar || '🧑‍💼'
       });
 
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.user) {
-          const newUser: User = {
-            ...json.user,
-            pin: userData.pin.trim()
-          };
-          const users = this.getUsers().filter(u => u.id !== newUser.id);
-          users.push(newUser);
-          safeStorage.setItem(KEYS.USERS, JSON.stringify(users));
-          this.notify();
-          return { success: true, user: newUser };
-        }
+      if (res.success && res.user) {
+        const users = this.getUsers().filter(u => u.id !== res.user!.id);
+        users.push(res.user);
+        safeStorage.setItem(KEYS.USERS, JSON.stringify(this.sanitizeUserList(users)));
+        this.notify();
       }
-    } catch (err) {
-      console.warn('Network error while registering teller to real DB, using local fallback:', err);
+      return res;
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Unable to submit teller registration.' };
     }
-
-    // Local fallback
-    const fallbackUser: User = {
-      id: `usr_teller_${Date.now()}`,
-      name: userData.name.trim(),
-      role: 'teller',
-      pin: userData.pin.trim(),
-      email: userData.email?.trim(),
-      avatar: userData.avatar || '🧑‍💼',
-      active: userData.autoGrant !== false
-    };
-
-    const users = this.getUsers().filter(u => u.id !== fallbackUser.id);
-    users.push(fallbackUser);
-    safeStorage.setItem(KEYS.USERS, JSON.stringify(users));
-    this.notify();
-    return { success: true, user: fallbackUser };
   }
 
   public async grantUserAccess(userId: string, active: boolean, role: UserRole = 'teller'): Promise<boolean> {
@@ -335,22 +298,19 @@ class StorageService {
       const res = await fetch('/api/users', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ id: userId, active, role })
       });
       if (res.ok) {
-        const users = this.getUsers().map(u => u.id === userId ? { ...u, active, role } : u);
-        safeStorage.setItem(KEYS.USERS, JSON.stringify(users));
+        const users = this.getUsers().map(u => (u.id === userId ? { ...u, active, role } : u));
+        safeStorage.setItem(KEYS.USERS, JSON.stringify(this.sanitizeUserList(users)));
         this.notify();
         return true;
       }
     } catch (e) {
       console.warn('Error granting user access on server:', e);
     }
-
-    const users = this.getUsers().map(u => u.id === userId ? { ...u, active, role } : u);
-    safeStorage.setItem(KEYS.USERS, JSON.stringify(users));
-    this.notify();
-    return true;
+    return false;
   }
 
   public async createUser(userData: {
@@ -360,139 +320,106 @@ class StorageService {
     email?: string;
     avatar?: string;
   }): Promise<User> {
-    const newUser: User = {
-      id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      name: userData.name.trim(),
-      role: userData.role,
-      pin: userData.pin.trim(),
-      email: userData.email?.trim(),
-      avatar: userData.avatar || (userData.role === 'admin' ? '👑' : userData.role === 'manager' ? '💼' : '🧑‍💼'),
-      active: true
-    };
-
-    const users = this.getUsers();
-    users.push(newUser);
-    safeStorage.setItem(KEYS.USERS, JSON.stringify(users));
-    this.notify();
-
-    if (this.isOnline) {
-      try {
-        await fetch('/api/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...newUser,
-            pin: userData.pin.trim()
-          })
-        });
-      } catch (err) {
-        console.warn('Offline: User saved locally and will sync later:', err);
-      }
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        name: userData.name.trim(),
+        role: userData.role,
+        pin: userData.pin.trim(),
+        email: userData.email?.trim(),
+        avatar: userData.avatar
+      })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success || !json.user) {
+      throw new Error(json.error || 'Failed to create staff member.');
     }
-    return newUser;
+
+    const created: User = json.user;
+    const users = this.getUsers().filter(u => u.id !== created.id);
+    users.push(created);
+    safeStorage.setItem(KEYS.USERS, JSON.stringify(this.sanitizeUserList(users)));
+    this.notify();
+    return created;
   }
 
   public async updateUser(user: User): Promise<User> {
-    const users = this.getUsers();
-    const index = users.findIndex(u => u.id === user.id);
-    if (index >= 0) {
-      users[index] = { ...user };
-      safeStorage.setItem(KEYS.USERS, JSON.stringify(users));
-
-      const active = this.getActiveUser();
-      if (active && active.id === user.id) {
-        this.setActiveUser(user);
-      }
-      this.notify();
+    const res = await fetch('/api/users', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(user)
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success || !json.user) {
+      throw new Error(json.error || 'Failed to update staff member.');
     }
 
-    if (this.isOnline) {
-      try {
-        await fetch('/api/users', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(user)
-        });
-      } catch (err) {
-        console.warn('Offline: User update saved locally:', err);
-      }
+    const updated: User = json.user;
+    const users = this.getUsers().map(u => (u.id === updated.id ? updated : u));
+    safeStorage.setItem(KEYS.USERS, JSON.stringify(this.sanitizeUserList(users)));
+
+    const active = this.getActiveUser();
+    if (active && active.id === updated.id) {
+      this.setActiveUser(updated);
     }
-    return user;
+    this.notify();
+    return updated;
   }
 
   public async deleteUser(id: string): Promise<boolean> {
-    const users = this.getUsers();
-    const target = users.find(u => u.id === id);
-    if (!target) return false;
-
-    if (target.role === 'admin') {
-      const admins = users.filter(u => u.role === 'admin');
-      if (admins.length <= 1) {
-        throw new Error('Action blocked: System must have at least one active Administrator.');
-      }
+    const res = await fetch(`/api/users?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to remove staff member.');
     }
 
-    const updated = users.filter(u => u.id !== id);
-    safeStorage.setItem(KEYS.USERS, JSON.stringify(updated));
+    const updated = this.getUsers().filter(u => u.id !== id);
+    safeStorage.setItem(KEYS.USERS, JSON.stringify(this.sanitizeUserList(updated)));
 
     const active = this.getActiveUser();
     if (active && active.id === id) {
       this.setActiveUser(null);
     }
     this.notify();
-
-    if (this.isOnline) {
-      try {
-        await fetch(`/api/users?id=${encodeURIComponent(id)}`, {
-          method: 'DELETE'
-        });
-      } catch (err) {
-        console.warn('Offline: User deletion queued locally:', err);
-      }
-    }
     return true;
   }
 
   public async authenticateUser(userId: string, enteredPin: string): Promise<User | null> {
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, pin: enteredPin.trim() })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.user) {
-          const authUser: User = data.user;
-          this.setActiveUser(authUser);
-          return authUser;
-        }
-      }
-    } catch (e) {
-      console.warn('Network error during staff authentication:', e);
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ userId, pin: enteredPin.trim() })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success && data.user) {
+      const authUser: User = data.user;
+      this.setActiveUser(authUser);
+      return authUser;
     }
 
-    // Local fallback if offline or recently registered
-    const local = this.getUsers().find(u => u.id === userId);
-    if (local && local.active !== false && local.pin && local.pin === enteredPin.trim()) {
-      this.setActiveUser(local);
-      return local;
+    if (data?.error) {
+      throw new Error(data.error);
     }
-
     return null;
   }
 
   public getActiveUser(): User | null {
-    if (typeof window !== 'undefined') {
-      const unlocked = sessionStorage.getItem('magen_staff_pos_unlocked');
-      if (unlocked !== 'true') {
-        return null;
-      }
-    }
     const data = safeStorage.getItem(KEYS.ACTIVE_USER);
     if (data) {
       try {
-        return JSON.parse(data);
+        const parsed = JSON.parse(data);
+        if (parsed && typeof parsed === 'object') {
+          const { pin: _pin, ...clean } = parsed;
+          return clean as User;
+        }
       } catch {
         return null;
       }
@@ -502,11 +429,8 @@ class StorageService {
 
   public setActiveUser(user: User | null): void {
     if (user) {
-      const { pin, ...sanitized } = user;
+      const { pin: _pin, ...sanitized } = user;
       safeStorage.setItem(KEYS.ACTIVE_USER, JSON.stringify(sanitized));
-      if (typeof window !== 'undefined') {
-        sessionStorage.setItem('magen_staff_pos_unlocked', 'true');
-      }
     } else {
       safeStorage.removeItem(KEYS.ACTIVE_USER);
       if (typeof window !== 'undefined') {
@@ -519,6 +443,9 @@ class StorageService {
 
   public lockPos(): void {
     this.setActiveUser(null);
+    if (typeof window !== 'undefined') {
+      fetch('/api/auth/login', { method: 'DELETE', credentials: 'include' }).catch(() => {});
+    }
   }
 
   public isAuthenticated(): boolean {
@@ -1406,7 +1333,7 @@ class StorageService {
   }): void {
     if (typeof window === 'undefined') return;
     if (dbState.users && dbState.users.length > 0) {
-      safeStorage.setItem(KEYS.USERS, JSON.stringify(dbState.users));
+      safeStorage.setItem(KEYS.USERS, JSON.stringify(this.sanitizeUserList(dbState.users)));
     }
     if (dbState.company) {
       safeStorage.setItem(KEYS.COMPANY_INFO, JSON.stringify(dbState.company));
@@ -1437,7 +1364,7 @@ class StorageService {
     safeStorage.setItem(KEYS.SALES, JSON.stringify(INITIAL_SALES));
     safeStorage.setItem(KEYS.EXPENSES, JSON.stringify(INITIAL_EXPENSES));
     safeStorage.setItem(KEYS.MOVEMENTS, JSON.stringify(INITIAL_STOCK_MOVEMENTS));
-    safeStorage.setItem(KEYS.USERS, JSON.stringify(INITIAL_USERS));
+    safeStorage.setItem(KEYS.USERS, JSON.stringify(this.sanitizeUserList(INITIAL_USERS)));
     safeStorage.setItem(KEYS.SERVICES, JSON.stringify(INITIAL_SERVICES));
     safeStorage.setItem(KEYS.COMPANY_INFO, JSON.stringify(DEFAULT_COMPANY));
     safeStorage.setItem(KEYS.CHATS, JSON.stringify(INITIAL_CHATS));
