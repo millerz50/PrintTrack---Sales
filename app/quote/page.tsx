@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     description:
       'Generate an official multi-item commercial print quotation with live SQLite catalog pricing.',
     url: `${siteUrl}/quote`,
-    images: [{ url: '/images/hero-print-studio.jpg', width: 1200, height: 750 }],
+    images: [{ url: '/IMG-20260907-WA0015.jpg', width: 1080, height: 1080 }],
   },
 };
 

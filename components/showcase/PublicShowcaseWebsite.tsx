@@ -213,22 +213,22 @@ export function PublicShowcaseWebsite({
         </div>
       </header>
 
-      {/* EDITORIAL ASYMMETRIC HERO */}
-      <section className="bg-white border-b border-slate-200 py-14 sm:py-20">
+      {/* CLEAN SIMPLE HERO */}
+      <section className="bg-white border-b border-slate-200 py-12 sm:py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Copy */}
-            <div className="lg:col-span-6 space-y-6 text-left">
+            <div className="lg:col-span-7 space-y-5 text-left">
               <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">
-                Mount Darwin Production Hub · Stand 448 Commercial Centre
+                Mount Darwin · Stand 448, Chiramba Complex
               </p>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-bold text-slate-950 tracking-tight leading-[1.12]">
-                Precision Commercial Printing, DTF Apparel &amp; Institutional Media.
+              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold text-slate-950 tracking-tight leading-[1.15]">
+                Simple, Reliable Printing, Binding &amp; Design Services.
               </h1>
 
               <p className="text-base text-slate-600 leading-relaxed max-w-xl">
-                Direct industrial printing, school syllabus binding, wash-tested DTF uniforms, and certified environmental documentation for Mount Darwin and Mashonaland Central.
+                Everyday document printing, photocopying, spiral binding, school modules, t-shirt printing, flyers, and graphic design in Mount Darwin — clear unit prices and fast quotations.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -238,7 +238,7 @@ export function PublicShowcaseWebsite({
                   className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>Build Formal Cotation</span>
+                  <span>Request a Quote</span>
                 </button>
 
                 <Link
@@ -265,52 +265,31 @@ export function PublicShowcaseWebsite({
               <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                 <span className="font-semibold text-slate-800">Payments: USD Cash · EcoCash · Local Cash</span>
                 <span>·</span>
-                <span>Official SDC &amp; Procurement Quotations</span>
+                <span>Official School &amp; Business Quotations</span>
               </div>
             </div>
 
-            {/* Right Studio Photography & Clean Metrics */}
-            <div className="lg:col-span-6 space-y-4">
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm">
+            {/* Right Authentic Brand & Shop Card */}
+            <div className="lg:col-span-5 space-y-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 flex flex-col items-center text-center space-y-4 shadow-xs">
                 <img
-                  src="/images/hero-print-studio.jpg"
-                  alt="Magen Integrated Business Solutions print workshop with wide-format printer and bound curriculum books"
-                  referrerPolicy="no-referrer"
-                  className="w-full aspect-[16/10] object-cover block"
+                  src="/IMG-20260907-WA0015.jpg"
+                  alt="Magen Business Solutions — Media & Print Solutions and Environmental Consultancy"
+                  className="w-56 sm:w-64 h-auto object-contain"
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                  <img
-                    src="/images/dtf-apparel-showcase.jpg"
-                    alt="Custom DTF printed corporate polo shirts and transfer sheets"
-                    referrerPolicy="no-referrer"
-                    className="w-full aspect-[4/3] object-cover block"
-                  />
-                </div>
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                  <img
-                    src="/images/book-binding-craft.jpg"
-                    alt="Spiral-bound school syllabi and hardcover executive consultancy reports"
-                    referrerPolicy="no-referrer"
-                    className="w-full aspect-[4/3] object-cover block"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3 pt-1">
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-left">
-                  <span className="text-lg font-bold text-slate-950 tabular-nums block">24–48h</span>
-                  <span className="text-[11px] text-slate-500">Bulk Turnaround</span>
-                </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-left">
-                  <span className="text-lg font-bold text-slate-950 tabular-nums block">50+</span>
-                  <span className="text-[11px] text-slate-500">Schools Served</span>
-                </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-left">
-                  <span className="text-lg font-bold text-emerald-700 tabular-nums block">50+ Washes</span>
-                  <span className="text-[11px] text-slate-500">DTF Durability</span>
+                <div className="w-full pt-4 border-t border-slate-100 grid grid-cols-3 gap-2 text-left">
+                  <div className="bg-slate-50 rounded-xl p-3">
+                    <span className="text-xs font-bold text-slate-950 block">Same-Day</span>
+                    <span className="text-[11px] text-slate-500">Walk-in prints</span>
+                  </div>
+                  <div className="bg-slate-50 rounded-xl p-3">
+                    <span className="text-xs font-bold text-slate-950 block tabular-nums">{activeServices.length} Rates</span>
+                    <span className="text-[11px] text-slate-500">Live catalog</span>
+                  </div>
+                  <div className="bg-slate-50 rounded-xl p-3">
+                    <span className="text-xs font-bold text-emerald-700 block">Stand 448</span>
+                    <span className="text-[11px] text-slate-500">Mount Darwin</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -661,7 +640,7 @@ export function PublicShowcaseWebsite({
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Direct-to-Film transfer wash warranty</span>
+                    <span>Custom printed t-shirts &amp; polos for teams</span>
                   </li>
                 </ul>
               </div>

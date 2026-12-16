@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     description:
       'Live commercial printing, DTF apparel, book binding, and creative design pricing for Mount Darwin and Mashonaland Central.',
     url: `${siteUrl}/services`,
-    images: [{ url: '/images/hero-print-studio.jpg', width: 1200, height: 750 }],
+    images: [{ url: '/IMG-20260907-WA0015.jpg', width: 1080, height: 1080 }],
   },
 };
 

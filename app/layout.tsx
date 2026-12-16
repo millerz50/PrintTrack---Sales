@@ -110,10 +110,10 @@ export const metadata: Metadata = {
       'Commercial print & media services showcase, client cotation request builder, and teller POS terminal for Magen Integrated Business Solutions (MIBS) in Mount Darwin with live SQLite database persistence.',
     images: [
       {
-        url: '/images/hero-print-studio.jpg',
-        width: 1200,
-        height: 750,
-        alt: 'Magen Integrated Business Solutions commercial print workshop in Mount Darwin',
+        url: '/IMG-20260907-WA0015.jpg',
+        width: 1080,
+        height: 1080,
+        alt: 'Magen Integrated Business Solutions (MIBS) Mount Darwin',
       },
     ],
   },
@@ -123,7 +123,7 @@ export const metadata: Metadata = {
     title: 'PrintTrack - Sales & Inventory Tracker',
     description:
       'Commercial print & media services showcase, client cotation request builder, and teller POS terminal for Magen Integrated Business Solutions (MIBS) in Mount Darwin with live SQLite database persistence.',
-    images: ['/images/hero-print-studio.jpg'],
+    images: ['/IMG-20260907-WA0015.jpg'],
   },
 
   other: {
@@ -154,7 +154,7 @@ const structuredData = {
     'Magen Integrated Business Solutions (MIBS) provides commercial printing, DTF apparel, graphic design, book binding, and environmental consultancy printing in Mount Darwin, Zimbabwe.',
 
   url: siteUrl,
-  image: `${siteUrl}/images/hero-print-studio.jpg`,
+  image: `${siteUrl}/IMG-20260907-WA0015.jpg`,
 
   email: 'magenmediahub@gmail.com',
 

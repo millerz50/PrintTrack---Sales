@@ -45,8 +45,8 @@ export async function ensureDatabaseInitialized() {
               name: u.name,
               role: u.role,
               pin: 'UNCLAIMED',
-              avatar: u.avatar || '👤',
-              email: `${u.id}@magensolutions.com`,
+              avatar: u.avatar || '👑',
+              email: u.email || 'magenmediahub@gmail.com',
               active: u.role === 'admin'
             }
           });

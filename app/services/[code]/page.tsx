@@ -21,25 +21,6 @@ export const dynamic = 'force-dynamic';
 
 const siteUrl = getSiteUrl();
 
-function getCategoryImage(category: string): { src: string; alt: string } {
-  if (category === 'T-Shirt Printing' || category === 'Merchandise & Branding') {
-    return {
-      src: '/images/dtf-apparel-showcase.jpg',
-      alt: 'Custom DTF printed corporate polos and apparel transfers at Magen Mount Darwin',
-    };
-  }
-  if (category === 'Book Printing') {
-    return {
-      src: '/images/book-binding-craft.jpg',
-      alt: 'Spiral-bound curriculum modules and hardcover executive reports at Magen Mount Darwin',
-    };
-  }
-  return {
-    src: '/images/hero-print-studio.jpg',
-    alt: 'Magen Integrated Business Solutions commercial print studio in Mount Darwin',
-  };
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -56,11 +37,10 @@ export async function generateMetadata({
   }
 
   const currency = company.currency || '$';
-  const hero = getCategoryImage(service.category);
   const title = `${service.name} (${service.code}) — ${currency}${service.price.toFixed(2)}/${service.unit}`;
   const description =
     service.notes ||
-    `Order ${service.name} in Mount Darwin at ${currency}${service.price.toFixed(2)} per ${service.unit} from ${company.name}. Same-day workshop turnaround and bulk school rates.`;
+    `Order ${service.name} in Mount Darwin at ${currency}${service.price.toFixed(2)} per ${service.unit} from ${company.name}. Same-day local pickup and quick quotations.`;
 
   return {
     title,
@@ -72,13 +52,13 @@ export async function generateMetadata({
       title,
       description: description.slice(0, 160),
       url: `${siteUrl}/services/${encodeURIComponent(service.code)}`,
-      images: [{ url: hero.src, width: 1200, height: 800, alt: hero.alt }],
+      images: [{ url: '/IMG-20260907-WA0015.jpg', width: 1080, height: 1080, alt: company.name }],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description: description.slice(0, 160),
-      images: [hero.src],
+      images: ['/IMG-20260907-WA0015.jpg'],
     },
   };
 }
@@ -99,15 +79,14 @@ export default async function ServiceDetailPage({
   }
 
   const currency = company.currency || '$';
-  const heroImage = getCategoryImage(service.category);
   const whatsappPhone = company.phone?.split('/')[0]?.replace(/[^0-9]/g, '') || '263777923262';
-  const whatsappText = `Hello ${company.name} team! I would like to order [${service.code}] ${service.name} (${currency}${service.price.toFixed(2)}/${service.unit}).`;
+  const whatsappText = `Hello ${company.name} team! I would like to inquire about [${service.code}] ${service.name} (${currency}${service.price.toFixed(2)}/${service.unit}).`;
 
   const bulkTiers = [
-    { qty: 10, discount: 0, label: 'Standard Run' },
-    { qty: 50, discount: 0, label: 'Team Batch' },
+    { qty: 10, discount: 0, label: 'Standard Order' },
+    { qty: 50, discount: 0, label: 'Group Batch' },
     { qty: 100, discount: 10, label: '10% Institutional Tier' },
-    { qty: 500, discount: 15, label: '15% Bulk Contract' },
+    { qty: 500, discount: 15, label: '15% Bulk Order' },
   ];
 
   const jsonLd = {
@@ -143,7 +122,7 @@ export default async function ServiceDetailPage({
         areaServed: 'Mount Darwin, Mashonaland Central, Zimbabwe',
         description:
           service.notes ||
-          `${service.name} commercial production and finishing by ${company.name}.`,
+          `${service.name} prepared and finished at ${company.name} in Mount Darwin.`,
         offers: {
           '@type': 'Offer',
           price: service.price.toFixed(2),
@@ -160,15 +139,15 @@ export default async function ServiceDetailPage({
             name: `How quickly can ${service.name} be completed in Mount Darwin?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Walk-in and standard quantities are typically processed same-day or within 24–48 hours at Stand 448, Chiramba Complex.',
+              text: 'Walk-in jobs and standard orders are normally completed the same day or within 24–48 hours at Stand 448, Chiramba Complex.',
             },
           },
           {
             '@type': 'Question',
-            name: 'Do schools and NGOs receive official quotations for SDC approval?',
+            name: 'Do schools and local organizations receive formal quotations?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Yes. Use our online cotation builder to generate an official reference quote immediately, with bulk discounts available on 100+ unit orders.',
+              text: 'Yes. Use our online quote builder to generate a reference quote immediately, with bulk discounts available for larger runs.',
             },
           },
         ],
@@ -219,7 +198,7 @@ export default async function ServiceDetailPage({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            {/* Left Details & Specifications */}
+            {/* Left Details & Pricing */}
             <div className="lg:col-span-7 space-y-6">
               <div className="space-y-3">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">
@@ -230,7 +209,7 @@ export default async function ServiceDetailPage({
                 </h1>
                 <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
                   {service.notes ||
-                    `Commercial-grade ${service.name} produced in-house at our Mount Darwin workshop using calibrated industrial equipment and quality-checked materials.`}
+                    `${service.name} handled cleanly at our Mount Darwin shop at Stand 448, Chiramba Complex.`}
                 </p>
               </div>
 
@@ -238,7 +217,7 @@ export default async function ServiceDetailPage({
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
-                    Live Database Unit Price
+                    Standard Rate
                   </span>
                   <div className="flex items-baseline gap-1.5 mt-1">
                     <span className="text-3xl font-bold text-slate-950 tabular-nums">
@@ -250,11 +229,11 @@ export default async function ServiceDetailPage({
 
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Link
-                    href={`/quote?service=${encodeURIComponent(service.code)}&qty=50`}
+                    href={`/quote?service=${encodeURIComponent(service.code)}&qty=10`}
                     className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <FileText className="w-4 h-4" />
-                    <span>Build Formal Cotation</span>
+                    <span>Request Quote</span>
                   </Link>
 
                   <a
@@ -264,7 +243,7 @@ export default async function ServiceDetailPage({
                     className="px-4 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold rounded-xl transition flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <Send className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Order on WhatsApp</span>
+                    <span>WhatsApp Desk</span>
                   </a>
                 </div>
               </div>
@@ -273,7 +252,7 @@ export default async function ServiceDetailPage({
               <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Volume Estimates &amp; Institutional Guidance
+                    Quick Quantity Guide
                   </h2>
                   <span className="text-[11px] text-slate-500">Unit: {service.unit}</span>
                 </div>
@@ -315,53 +294,56 @@ export default async function ServiceDetailPage({
                 </div>
               </div>
 
-              {/* Production Guarantees */}
+              {/* Simple Facts */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-1">
                   <Clock className="w-4 h-4 text-emerald-600" />
-                  <p className="font-bold text-slate-900">24–48h Turnaround</p>
-                  <p className="text-slate-500">Same-day options for urgent walk-in jobs.</p>
+                  <p className="font-bold text-slate-900">Fast Turnaround</p>
+                  <p className="text-slate-500">Same-day walk-in service for everyday jobs.</p>
                 </div>
                 <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-1">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <p className="font-bold text-slate-900">Procurement Ready</p>
-                  <p className="text-slate-500">Official cotations &amp; itemized receipts.</p>
+                  <p className="font-bold text-slate-900">Itemized Quotes</p>
+                  <p className="text-slate-500">Official cotations &amp; receipts for records.</p>
                 </div>
                 <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-1">
                   <MapPin className="w-4 h-4 text-emerald-600" />
                   <p className="font-bold text-slate-900">Chiramba Complex</p>
-                  <p className="text-slate-500">Direct collection in Mount Darwin.</p>
+                  <p className="text-slate-500">Stand 448, Mount Darwin.</p>
                 </div>
               </div>
             </div>
 
-            {/* Right Photo & Checklist */}
+            {/* Right Brand & Checklist Card */}
             <div className="lg:col-span-5 space-y-5">
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col items-center text-center space-y-3">
                 <img
-                  src={heroImage.src}
-                  alt={heroImage.alt}
-                  referrerPolicy="no-referrer"
-                  className="w-full aspect-[4/3] object-cover block"
+                  src="/IMG-20260907-WA0015.jpg"
+                  alt={company.name}
+                  className="w-44 h-44 object-contain"
                 />
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-slate-950">{company.name}</p>
+                  <p className="text-xs text-slate-500">{company.address}</p>
+                </div>
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3 text-xs">
                 <h3 className="font-bold text-slate-900 text-sm">
-                  Included with Every {company.name} Order
+                  How Ordering Works
                 </h3>
                 <ul className="space-y-2 text-slate-600">
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Pre-press file check for crisp resolution &amp; margins</span>
+                    <span>Send your document or artwork via WhatsApp or walk in</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>USD Cash, EcoCash, and Local Cash payment support</span>
+                    <span>Pay with USD Cash, EcoCash, or Local Cash</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Instant WhatsApp proof confirmation before bulk run</span>
+                    <span>Collect directly from Stand 448 in Mount Darwin</span>
                   </li>
                 </ul>
               </div>
@@ -380,7 +362,7 @@ export default async function ServiceDetailPage({
                   Related in {service.category}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Other active production rates from the same workshop department.
+                  Other active rates from the same service category.
                 </p>
               </div>
               <Link

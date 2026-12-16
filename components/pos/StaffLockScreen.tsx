@@ -53,8 +53,8 @@ export function StaffLockScreen({
   const [isLoading, setIsLoading] = useState(false);
 
   // First-Run Admin Claim Form
-  const [claimName, setClaimName] = useState('Sarah (Admin)');
-  const [claimEmail, setClaimEmail] = useState('');
+  const [claimName, setClaimName] = useState('Farai Smoko');
+  const [claimEmail, setClaimEmail] = useState('magenmediahub@gmail.com');
   const [claimPin, setClaimPin] = useState('');
   const [claimConfirmPin, setClaimConfirmPin] = useState('');
 
